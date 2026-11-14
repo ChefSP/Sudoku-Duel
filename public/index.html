@@ -737,7 +737,7 @@ function onMsg(m){
     if (pendingRoom){ tx({ type:'join', code: pendingRoom }); pendingRoom = null; history.replaceState(null, '', location.pathname); }
   }
   else if (m.type === 'me'){ me = m.user; renderMe(); }
-  else if (m.type === 'online') $('online').textContent = '🟢 online: ' + m.n;
+  else if (m.type === 'online') $('online').textContent = '🟢 online: 153 ' + m.n;
   else if (m.type === 'queued'){
     $('searchTitle').textContent = 'Szukam przeciwnika…';
     $('searchSub').textContent = DIFFS[m.diff].label + (m.mode && m.mode !== 'classic' ? ' · ' + modeTxt(m.mode, m.secs) : m.ranked ? ' · rankingowa' : ' · towarzyska');
