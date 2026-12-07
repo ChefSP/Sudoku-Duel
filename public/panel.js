@@ -161,6 +161,20 @@ function initOwner(){
   <h2>📰 Lista zmian („Co nowego”)</h2><div class="card"><div class="muted">Jeden wpis na blok: pierwsza linia = nagłówek (np. <code>9.1 | 2026-11-09 | Tytuł</code>), kolejne linie = punkty. Bloki oddziel pustą linią.</div><textarea id="clText" rows="10"></textarea><div class="row"><button id="clSave">Zapisz</button></div></div>
   <h2>✏️ Opisy w grze</h2><div class="card"><div class="muted">Napis na stronie głównej (puste = brak) i opisy trybów widoczne na stronach trybów.</div><input type="text" id="txHub" maxlength="200" placeholder="Napis na stronie głównej" style="margin-top:8px">
     ${Object.entries(OMODES).map(([k, n]) => `<label class="muted" style="display:block;margin-top:8px">${n}</label><textarea id="tx_${k}" rows="2" maxlength="400" placeholder="Domyślny opis"></textarea>`).join('')}<div class="row"><button id="txSave">Zapisz opisy</button></div></div>
+
+  <h2>🌐 Media, wsparcie i reklamy</h2><div class="card">
+    <div class="muted">Linki do Twoich mediów (tylko https://, puste = ukryte). Pokażą się na stronie głównej.</div>
+    ${[['youtube', 'YouTube'], ['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['facebook', 'Facebook'], ['discord', 'Discord (zaproszenie)'], ['x', 'X / Twitter']].map(([k, n]) => `<input type="text" id="st_${k}" maxlength="200" placeholder="${n}: https://…" style="margin-top:6px">`).join('')}
+    <div class="muted" style="margin-top:12px">Strona „Wspieram” (np. Ko-fi, Buy Me a Coffee, Patronite)</div>
+    <input type="text" id="stSupUrl" maxlength="200" placeholder="https://ko-fi.com/twojanazwa" style="margin-top:6px"><textarea id="stSupTxt" rows="2" maxlength="300" placeholder="Własny tekst zachęty (puste = domyślny)"></textarea>
+    <div style="margin-top:12px"><label><input type="checkbox" id="adOn" style="width:auto"> Reklamy włączone (poza meczem: menu i ekran wyniku, wspierający ich nie widzą)</label></div>
+    <select id="adType"><option value="own">Własny baner / sponsor (bez zgód, bez firm)</option><option value="adsense">Google AdSense</option></select>
+    <div id="adOwnBox"><input type="text" id="adOwnTxt" maxlength="100" placeholder="Tekst banera, np. Sprawdź nasz sklep z sudoku" style="margin-top:6px"><input type="text" id="adOwnUrl" maxlength="200" placeholder="Adres po kliknięciu https://…"></div>
+    <div id="adSenseBox" style="display:none"><input type="text" id="adClient" maxlength="40" placeholder="ID wydawcy: ca-pub-1234567890123456" style="margin-top:6px"><input type="text" id="adSlot" maxlength="20" placeholder="ID jednostki reklamowej (cyfry)"><div class="muted">AdSense wymaga zatwierdzonego konta Google i włączenia w nim komunikatu o zgodach (RODO). Plik <code>/ads.txt</code> generuje się sam.</div></div>
+    <div class="row"><button id="stSave">Zapisz</button></div></div>
+  <h2>💖 Wspierający</h2><div class="card"><div class="muted" id="kofiInfo"></div>
+    <input type="text" id="supName" placeholder="Nick gracza" style="margin-top:8px"><div class="row"><button id="supOn">Nadaj odznakę</button><button class="sec" id="supOff">Odbierz</button></div>
+    <div style="margin-top:10px"><b>Obecni:</b> <span id="supList" class="muted"></span></div><div id="kofiLog" style="margin-top:8px"></div></div>
   <h2>⚠️ Strefa niebezpieczna</h2><div class="card"><b>Reset rankingu</b><div class="muted">Wszyscy rejestrowani wracają do 1000 Elo. Top 3 trafia do historii sezonów.</div>
     <select id="rrDiff"><option value="all">Wszystkie poziomy</option>${Object.entries(DIFFN).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
     <div class="row"><button class="red" id="rrGo">Zresetuj ranking</button></div></div>
@@ -200,7 +214,7 @@ function initOwner(){
     const name = $('opName').value.trim(); if (!name) return;
     try {
       const u = await oapi('player?name=' + encodeURIComponent(name));
-      $('opRes').innerHTML = '<b>' + esc(u.name) + '</b> ' + (u.guest ? '<span class="tag">gość</span>' : '') + (u.online ? '<span class="tag gold">online</span>' : '') + (u.banned ? '<span class="tag red">zablokowany</span>' : '')
+      $('opRes').innerHTML = '<b>' + esc(u.name) + '</b> ' + (u.guest ? '<span class="tag">gość</span>' : '') + (u.online ? '<span class="tag gold">online</span>' : '') + (u.supporter ? '<span class="tag gold">💖 wspierający</span>' : '') + (u.banned ? '<span class="tag red">zablokowany</span>' : '')
         + '<div class="muted">Założone: ' + fmtT(u.createdAt) + ' · ostatnio: ' + fmtT(u.lastSeen) + ' · znajomi: ' + u.friends + ' · odznaki: ' + u.badges + ' · unieważnione: ' + u.flags + '</div>'
         + '<table>' + Object.entries(u.stats).map(([d, s]) => '<tr><td>' + esc(DIFFN[d] || d) + '</td><td>Elo <b>' + s.elo + '</b></td><td>' + s.wins + '/' + s.losses + '</td><td><button class="sec" data-e="' + d + '">Ustaw Elo</button></td></tr>').join('') + '</table>'
         + '<div class="muted" style="margin-top:8px">Ostatnie mecze:</div>' + (u.history.slice(0, 8).map(h => '<div class="rep">' + esc(JSON.stringify(h).slice(0, 140)) + '</div>').join('') || '<div class="muted">brak</div>')
@@ -224,6 +238,26 @@ function initOwner(){
   // --- opisy ---
   fetch('/api/texts').then(r => r.json()).then(t => { $('txHub').value = t.hub || ''; for (const k in OMODES) $('tx_' + k).value = (t.modes || {})[k] || ''; });
   $('txSave').onclick = async () => { const modes = {}; for (const k in OMODES) modes[k] = $('tx_' + k).value.trim(); try { await oapi('texts', { hub: $('txHub').value.trim(), modes }); alert('Zapisano. Gracze zobaczą zmiany po odświeżeniu strony.'); } catch (e) { oerr(e); } };
+
+
+  // --- media, wsparcie, reklamy ---
+  const SOCK = ['youtube', 'instagram', 'tiktok', 'facebook', 'discord', 'x'];
+  oapi('site').then(c => {
+    SOCK.forEach(k => { $('st_' + k).value = c.links[k] || ''; });
+    $('stSupUrl').value = c.support.url; $('stSupTxt').value = c.support.text; const a = c.ads;
+    $('adOn').checked = a.enabled; $('adType').value = a.type; $('adClient').value = a.client; $('adSlot').value = a.slot; $('adOwnTxt').value = a.ownText; $('adOwnUrl').value = a.ownUrl; adToggle();
+  }).catch(oerr);
+  const adToggle = () => { const t = $('adType').value; $('adOwnBox').style.display = t === 'own' ? '' : 'none'; $('adSenseBox').style.display = t === 'adsense' ? '' : 'none'; };
+  $('adType').onchange = adToggle;
+  $('stSave').onclick = async () => {
+    const links = {}; SOCK.forEach(k => links[k] = $('st_' + k).value.trim());
+    try { await oapi('site', { links, support: { url: $('stSupUrl').value.trim(), text: $('stSupTxt').value.trim() }, ads: { enabled: $('adOn').checked, type: $('adType').value, client: $('adClient').value.trim(), slot: $('adSlot').value.trim(), ownText: $('adOwnTxt').value.trim(), ownUrl: $('adOwnUrl').value.trim() } }); alert('Zapisano. Gracze zobaczą zmiany po odświeżeniu strony (do minuty).'); } catch (e) { oerr(e); }
+  };
+  const loadSup = async () => { try { const d = await oapi('supporters'); $('supList').textContent = d.list.length ? d.list.join(', ') : 'Brak wspierających.';
+    $('kofiInfo').textContent = d.kofiOn ? 'Ko-fi webhook: włączony.' : 'Ko-fi webhook: wyłączony (brak KOFI_TOKEN) – odznaki nadajesz ręcznie.';
+    $('kofiLog').innerHTML = d.kofi.length ? d.kofi.map(x => '<div class="rep">' + fmtT(x.at) + ' · ' + esc(x.from) + ' · ' + esc(x.amount) + ' ' + esc(x.currency) + ' → ' + (x.user ? '<b>' + esc(x.user) + '</b>' : '<span class="muted">brak nicku w wiadomości</span>') + '</div>').join('') : ''; } catch (e) { $('supList').textContent = e.message; } };
+  const setSup = on => async () => { const name = $('supName').value.trim(); if (!name) return; try { await oapi('supporter', { name, on }); $('supName').value = ''; loadSup(); } catch (e) { oerr(e); } };
+  $('supOn').onclick = setSup(true); $('supOff').onclick = setSup(false); loadSup();
 
   // --- reset rankingu ---
   $('rrGo').onclick = async () => { const d = $('rrDiff').value; const c = prompt('Reset rankingu (' + (d === 'all' ? 'wszystkie poziomy' : DIFFN[d]) + ') NIE da się cofnąć. Wpisz RESET, aby potwierdzić:'); if (c === null) return; try { await oapi('reset_ranking', { diff: d, confirm: c }); alert('Ranking zresetowany.'); loadStats(); } catch (e) { oerr(e); } };

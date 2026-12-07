@@ -226,7 +226,8 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
       <table id="lb"><tr><td class="sub">Ładowanie…</td></tr></table>
       <div class="info" id="prevSeason" style="margin-top:8px"></div>
     </div>
-    <div class="row" style="margin-bottom:10px"><button class="sec small" id="rulesBtn">❓ Jak grać</button><button class="sec small" id="repBtn">💡 Pomysł / błąd</button></div>
+    <div class="row" style="margin-bottom:10px"><button class="sec small" id="rulesBtn">❓ Jak grać</button><button class="sec small" id="repBtn">💡 Pomysł / błąd</button><button class="sec small" id="supBtn">💖 Wspieram</button></div>
+      <div class="row" id="socRow" style="margin-bottom:10px"></div><div id="adHub"></div>
     <div class="row" style="margin-bottom:10px"><button class="sec small" id="chgBtn">📰 Co nowego</button></div>
       <div class="card" style="color:var(--muted);font-size:14px">
       Sterowanie: cyfry z klawiatury lub paska pod planszą, strzałki przesuwają zaznaczenie. <b>Notatki:</b> kliknij dwa razy szybko puste pole (albo przycisk ✎ / klawisz N), potem wpisuj cyfry – pojawią się jako małe notatki w polu. Odświeżenie strony w trakcie meczu nie kończy gry – masz 30 sekund na powrót.
@@ -389,6 +390,16 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
     <button class="sec" id="clBack">← Wróć do menu</button>
   </div>
 
+  <div id="support" class="hidden">
+    <h1>💖 Wspieram Sudoku Duel</h1>
+    <div class="card"><p class="info" style="font-size:15px" id="supTxt"></p>
+      <p class="info">Co dostajesz: odznakę <b>💖 Wspierający</b> przy nicku i profilu oraz brak reklam. <b>Nic poza tym</b> – żadnej przewagi w grze, ranking jest dla wszystkich uczciwy.</p>
+      <p class="info">Wpisz w wiadomości przy wpłacie swój <b>nick z gry</b>, a odznakę dostaniesz w ciągu 24 godzin.</p>
+      <div class="info" id="supMe" style="font-size:15px"></div>
+      <a id="supGo" target="_blank" rel="noopener"><button>💖 Wesprzyj grę</button></a></div>
+    <button class="sec" id="supBack">← Wróć do menu</button>
+  </div>
+
   <div id="profile" class="hidden">
     <h1>Statystyki <span id="pName"></span></h1>
     <div class="card" id="pHead"></div>
@@ -411,6 +422,7 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
     <button id="rematch">🔁 Rewanż</button>
     <button class="sec" id="again">⚔ Szukaj nowego przeciwnika</button>
     <button class="sec" id="shareRes">📤 Udostępnij wynik</button>
+    <div id="adRes"></div>
     <button class="sec small" id="chatRes">💬 Wyślij emotkę</button>
     <button class="sec small" id="reportRes">🚩 Zgłoś przeciwnika</button>
     <button class="sec" id="toMenu">Menu</button>
@@ -501,7 +513,7 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
 
 <script>
 const $ = id => document.getElementById(id);
-const screens = ['menu','mode','searching','game','result','profile','daily','friends','rules','report','changes','clubs'];
+const screens = ['menu','mode','searching','game','result','profile','daily','friends','rules','report','changes','clubs','support'];
 function show(s){ if (s !== 'searching'){ clearTimeout(offerT); $('botOffer').classList.add('hidden'); } screens.forEach(x => $(x).classList.toggle('hidden', x !== s)); $('gear').classList.toggle('hidden', s === 'game' || s === 'searching'); }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function mkStore(area){ return {
@@ -617,6 +629,7 @@ function route(){
   if (p === '/zasady'){ buildRulesDemo(); show('rules'); return; }
   if (p === '/zglos'){ show('report'); return; }
   if (p === '/zmiany'){ loadChanges(); show('changes'); return; }
+  if (p === '/wspieram'){ openSupport(); return; }
   if (p === '/kluby'){ if (me && !me.guest) return openClubs(); history.replaceState(null, '', '/'); }
   if (p === '/znajomi'){ if (me && !me.guest) return openFriends(); history.replaceState(null, '', '/'); }
   else if (m && MODE_BY_SLUG[m[1]]){ gmode = MODE_BY_SLUG[m[1]]; store.set('gmode', gmode); renderMode(); show('mode'); return; }
@@ -737,7 +750,7 @@ function onMsg(m){
     if (pendingRoom){ tx({ type:'join', code: pendingRoom }); pendingRoom = null; history.replaceState(null, '', location.pathname); }
   }
   else if (m.type === 'me'){ me = m.user; renderMe(); }
-  else if (m.type === 'online') $('online').textContent = '🟢 online: 153' + m.n;
+  else if (m.type === 'online') $('online').textContent = '🟢 online: ' + m.n;
   else if (m.type === 'queued'){
     $('searchTitle').textContent = 'Szukam przeciwnika…';
     $('searchSub').textContent = DIFFS[m.diff].label + (m.mode && m.mode !== 'classic' ? ' · ' + modeTxt(m.mode, m.secs) : m.ranked ? ' · rankingowa' : ' · towarzyska');
@@ -890,7 +903,7 @@ async function loadLb(){
     const bd = b => b ? b.map((n, k) => n ? '<span class="bdg">' + MEDAL[k] + (n > 1 ? '×' + n : '') + '</span>' : '').join('') : '';
     $('lb').innerHTML = d.length
       ? '<tr><th>#</th><th>Gracz</th><th>Elo</th><th>W/L</th></tr>' + d.map((u,i) =>
-          `<tr><td>${i+1}</td><td>${rankOf(u.elo).icon} ${esc(u.avatar || '')} <span class="pl" data-n="${esc(u.name)}">${esc(u.name)}</span>${u.tag ? ' <span class="tg">[' + esc(u.tag) + ']</span>' : ''} ${bd(u.badges)}</td><td>${u.elo}</td><td>${u.wins}/${u.losses}</td></tr>`).join('')
+          `<tr><td>${i+1}</td><td>${rankOf(u.elo).icon} ${esc(u.avatar || '')} <span class="pl" data-n="${esc(u.name)}">${esc(u.name)}</span>${u.sup ? ' 💖' : ''}${u.tag ? ' <span class="tg">[' + esc(u.tag) + ']</span>' : ''} ${bd(u.badges)}</td><td>${u.elo}</td><td>${u.wins}/${u.losses}</td></tr>`).join('')
       : '<tr><td class="sub">Nikt jeszcze nie zagrał w tym sezonie rankingowo. Bądź pierwszy!</td></tr>';
     $('lb').querySelectorAll('.pl').forEach(x => x.onclick = () => openPlayer(x.dataset.n));
   } catch {}
@@ -1694,7 +1707,7 @@ function achGrid(el, owned, opt = {}){
 function renderProfHead(){
   const pr = prof.profile || { bio:'', avatar:'🙂', showcase:[] }, owned = prof.ach || {};
   const sc = (pr.showcase || []).map(id => achOf(id)).filter(Boolean).map(a => '<span title="' + esc(a.name) + '" style="font-size:22px;margin-right:4px">' + a.icon + '</span>').join('');
-  $('pHead').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + esc(pr.avatar) + '</div><div style="flex:1;min-width:0"><b style="font-size:18px">' + esc(prof.name) + '</b> ' + sc
+  $('pHead').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + esc(pr.avatar) + '</div><div style="flex:1;min-width:0"><b style="font-size:18px">' + esc(prof.name) + '</b>' + (me && me.sup ? ' 💖' : '') + ' ' + sc
     + '<div class="info" style="font-size:14px">' + (pr.bio ? esc(pr.bio) : 'Brak opisu – dodaj coś o sobie.') + '</div>'
     + '<div class="info">🔥 Seria Zagadki dnia: <b>' + (prof.streak || 0) + '</b> (rekord ' + (prof.bestStreak || 0) + ')</div></div></div><button class="sec small" id="pEdit">✏️ Edytuj profil</button>';
   $('pEdit').onclick = openEdit;
@@ -1723,7 +1736,7 @@ async function openPlayer(name){
     if (d.guest){ $('plBody').innerHTML = '<b>' + esc(d.name) + '</b><div class="info">Gość – brak profilu.</div>'; return; }
     const sc = (d.showcase || []).map(id => achOf(id)).filter(Boolean).map(a => '<span title="' + esc(a.name) + '" style="font-size:22px;margin-right:4px">' + a.icon + '</span>').join('');
     const tiles = Object.keys(DIFFS).map(k => { const s = d.stats[k], g = s.wins + s.losses; return '<div class="stat"><div class="info">' + DIFFS[k].label + '</div><b>' + rankOf(s.elo).icon + ' ' + s.elo + '</b><div class="info">' + s.wins + 'W / ' + s.losses + 'P' + (g ? '' : ' (brak gier)') + '</div></div>'; }).join('');
-    $('plBody').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + esc(d.avatar) + '</div><div><b style="font-size:18px">' + esc(d.name) + '</b> ' + sc
+    $('plBody').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + esc(d.avatar) + '</div><div><b style="font-size:18px">' + esc(d.name) + '</b>' + (d.sup ? ' 💖' : '') + ' ' + sc
       + '<div class="info" style="font-size:14px">' + (d.bio ? esc(d.bio) : '') + '</div>' + (d.club ? '<div class="info">' + esc(d.club.emoji || '🛡️') + ' ' + esc(d.club.name) + ' <span class="tg">[' + esc(d.club.tag) + ']</span></div>' : '') + '</div></div>'
       + '<div class="info" style="margin-top:8px">🏆 Osiągnięcia: <b>' + d.achCount + '</b> · 🔥 Seria dzienna: <b>' + d.streak + '</b> (rekord ' + d.bestStreak + ')' + (d.medals.some(x => x) ? ' · ' + d.medals.map((n, k) => n ? MEDAL[k] + '×' + n : '').filter(Boolean).join(' ') : '') + '</div>'
       + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">' + tiles + '</div>'
@@ -1865,6 +1878,42 @@ $('clMake').onclick = async () => {
 };
 $('clBack').onclick = () => nav('/');
 $('clBtn').onclick = () => nav('/kluby');
+
+// ---------- media, wsparcie, reklamy ----------
+let site = { links: {}, support: {}, ads: { enabled: false } };
+const SOC = { youtube: '▶️ YouTube', instagram: '📸 Instagram', tiktok: '🎵 TikTok', facebook: '👍 Facebook', discord: '💬 Discord', x: '✖ X' };
+function renderSite(){
+  const row = $('socRow'); row.innerHTML = '';
+  for (const k in SOC){ if (!site.links[k]) continue; const a = document.createElement('a'); a.href = site.links[k]; a.target = '_blank'; a.rel = 'noopener'; a.innerHTML = '<button class="sec small" type="button">' + SOC[k] + '</button>'; row.appendChild(a); }
+  renderAds();
+}
+let adsense = false; const adDone = {};
+function renderAds(){
+  const a = site.ads || {}, ids = ['adHub', 'adRes'];
+  for (const id of ids){
+    const el = $(id); if (!el) continue;
+    if (!a.enabled){ el.innerHTML = ''; delete adDone[id]; continue; }
+    if (me && me.sup){ el.innerHTML = id === 'adHub' ? '<div class="info" style="text-align:center">💖 Dziękujemy za wsparcie – nie widzisz reklam.</div>' : ''; delete adDone[id]; continue; }
+    const key = a.type + a.client + a.slot + a.ownText + a.ownUrl; if (adDone[id] === key) continue; adDone[id] = key;
+    if (a.type === 'own'){
+      el.innerHTML = '<a class="card" style="display:block;text-decoration:none;color:inherit" target="_blank" rel="sponsored noopener"><span class="info" style="font-size:11px">Reklama</span><div></div></a>';
+      const l = el.firstChild; l.href = a.ownUrl; l.lastChild.textContent = '📣 ' + a.ownText;
+    } else {
+      el.innerHTML = '<div class="info" style="font-size:11px;text-align:center">Reklama</div><ins class="adsbygoogle" style="display:block" data-ad-client="' + esc(a.client) + '" data-ad-slot="' + esc(a.slot) + '" data-ad-format="auto" data-full-width-responsive="true"></ins>';
+      if (!adsense){ adsense = true; const s = document.createElement('script'); s.async = true; s.crossOrigin = 'anonymous'; s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(a.client); document.head.appendChild(s); }
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch {}
+    }
+  }
+}
+function openSupport(){
+  const u = site.support || {}; $('supTxt').textContent = u.text || 'Gra jest darmowa i taka zostanie. Jeśli chcesz pomóc w opłaceniu serwera i dalszym rozwoju, możesz wesprzeć ją dobrowolną wpłatą.';
+  $('supMe').textContent = me && me.sup ? '💖 Jesteś wspierającym – bardzo dziękujemy!' : '';
+  const g = $('supGo'); if (u.url){ g.href = u.url; g.classList.remove('hidden'); } else { g.removeAttribute('href'); g.classList.add('hidden'); $('supMe').textContent += ' Wsparcie nie jest jeszcze włączone – zajrzyj tu wkrótce.'; }
+  show('support');
+}
+$('supBtn').onclick = () => nav('/wspieram'); $('supBack').onclick = () => nav('/');
+const _renderMode = renderMode; renderMode = function(){ const r = _renderMode.apply(this, arguments); renderAds(); return r; };
+fetch('/api/site').then(r => r.json()).then(d => { site = d; renderSite(); }).catch(() => {});
 
 // ---------- start ----------
 renderTiles(); renderMode(); renderLbSeg();
