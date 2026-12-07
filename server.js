@@ -180,7 +180,7 @@ function newUser(name) {
     stats: Object.fromEntries(Object.keys(DIFFS).map(d => [d, newStats()])),
     history: [], eloLog: {}, badges: [], friends: [], fin: [], fout: [], daily: { date: '', runs: {}, done: {} },
     flags: 0, createdAt: now, lastSeen: now,
-    profile: { bio: '', avatar: '🙂', showcase: [] }, ach: {}, achNew: [], dstreak: { cur: 0, best: 0, last: '' }, cnt: { wins: 0 }, warning: null, club: null
+    profile: { bio: '', avatar: '🙂', showcase: [] }, ach: {}, achNew: [], dstreak: { cur: 0, best: 0, last: '' }, cnt: { wins: 0 }, warning: null, club: null, supporter: false
   };
 }
 const isGuest = u => !u.pass && !u.google;
@@ -325,11 +325,12 @@ function ensureUser(u) {                // uzupełnia dane starszych kont po akt
   if (!Array.isArray(u.achNew)) u.achNew = [];
   if (!u.dstreak || typeof u.dstreak !== 'object') u.dstreak = { cur: 0, best: 0, last: '' };
   if (!u.cnt || typeof u.cnt !== 'object') u.cnt = { wins: Object.values(u.stats).reduce((n, x) => n + x.wins, 0) };
-  if (u.warning === undefined) u.warning = null;     // ostrzeżenie od moderacji (pokazujemy do potwierdzenia)
+  if (u.warning === undefined) u.warning = null;
+  if (u.supporter === undefined) u.supporter = false;     // ostrzeżenie od moderacji (pokazujemy do potwierdzenia)
 }
 function pub(u) {
   const c = clubs.get(u.club);
-  return { name: u.name, guest: isGuest(u), google: !!u.google, stats: u.stats, club: c ? { id: c.id, name: c.name, tag: c.tag } : null };
+  return { name: u.name, guest: isGuest(u), google: !!u.google, sup: !!u.supporter, stats: u.stats, club: c ? { id: c.id, name: c.name, tag: c.tag } : null };
 }
 
 // ================= HTTP =================
@@ -346,7 +347,7 @@ app.use('/api', (req, res, next) => {              // zablokowany adres IP nie k
 });
 
 // ładne adresy podstron gry (aplikacja sama rozpoznaje je po adresie)
-app.get(['/tryb/:mode', '/zagadka', '/znajomi', '/zasady', '/zglos', '/zmiany', '/kluby'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get(['/tryb/:mode', '/zagadka', '/znajomi', '/zasady', '/zglos', '/zmiany', '/kluby', '/wspieram'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 // ---------- pomysły i błędy (z opcjonalnym zrzutem ekranu lub krótkim wideo) ----------
 const FEEDBACK_KINDS = ['bug', 'idea', 'other'], FEEDBACK_MAX = 500, IMG_MAX = 2.5e6, VID_MAX = 10e6, MEDIA_TOTAL_MAX = 150e6;
@@ -429,6 +430,7 @@ setInterval(() => {                                            // sprzątanie: 4
 
 // ================= PANEL WŁAŚCICIELA, ZMIANY, TEKSTY =================
 const DEFAULT_CHANGELOG = [
+  { v: '12.0', date: '2026-11-09', title: 'Wspieram i media', items: ['Linki do mediów twórcy na stronie głównej.', 'Strona „Wspieram” i odznaka 💖 Wspierający (bez reklam).', 'Miejsce na baner w menu i na ekranie wyniku (nigdy w trakcie meczu).'] },
   { v: '11.0', date: '2026-11-09', title: 'Powtórki i kluby', items: ['Powtórka meczu: odtwarzanie ruchów obu graczy w czasie (ostatnie 10 meczów w historii).', 'Kluby: zakładanie, dołączanie, ranking klubów i skrót [TAG] przy nicku.', 'Osiągnięcie „Drużynowy gracz”.'] },
   { v: '10.0', date: '2026-11-08', title: 'Profil i osiągnięcia', items: ['Profil: awatar, opis i wizytówka z 3 osiągnięć; klik w nick w rankingu otwiera profil gracza.', '22 osiągnięcia (wygrana bez błędu, powrót po blokadzie, rangi, tryby, serie).', 'Seria dni z rzędu w Zagadce dnia.', 'Przycisk „Udostępnij wynik” z obrazkiem po wygranej.'] },
   { v: '9.0', date: '2026-11-08', title: 'Zmiany, panel właściciela', items: ['Nowa zakładka „Co nowego” z listą zmian.', 'W trybie Linie liczy się każdy rząd, kolumna i blok – bez dodatkowych obramowań na planszy.', 'Panel właściciela i bezpieczniejszy panel admina.'] },
@@ -443,6 +445,81 @@ const DEFAULT_CHANGELOG = [
 ];
 const clip = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, n);
 app.get('/api/changelog', (req, res) => res.json(meta.changelog || DEFAULT_CHANGELOG));
+// ---------- media, wsparcie, reklamy ----------
+const SITE_LINKS = ['youtube', 'instagram', 'tiktok', 'facebook', 'discord', 'x'];
+const siteCfg = () => {
+  const m = meta.site || {}, l = m.links || {}, su = m.support || {}, a = m.ads || {};
+  return { links: Object.fromEntries(SITE_LINKS.map(k => [k, l[k] || ''])), support: { url: su.url || '', text: su.text || '' },
+           ads: { enabled: !!a.enabled, type: a.type === 'adsense' ? 'adsense' : 'own', client: a.client || '', slot: a.slot || '', ownText: a.ownText || '', ownUrl: a.ownUrl || '' } };
+};
+function cleanUrl(v) {
+  v = String(v == null ? '' : v).trim(); if (!v) return '';
+  let u; try { u = new URL(v); } catch { return null; }
+  if (u.protocol !== 'https:' || !u.hostname.includes('.') || v.length > 200 || u.username || u.password) return null;
+  return u.toString();
+}
+app.get('/api/site', (req, res) => {
+  const c = siteCfg(), a = c.ads, live = a.enabled && (a.type === 'own' ? a.ownText && a.ownUrl : a.client && a.slot);
+  res.set('Cache-Control', 'public, max-age=60').json({ links: Object.fromEntries(Object.entries(c.links).filter(([, v]) => v)), support: c.support,
+    ads: live ? a : { enabled: false } });
+});
+app.get('/ads.txt', (req, res) => {
+  const a = siteCfg().ads, m = /^ca-pub-(\d{10,20})$/.exec(a.client);
+  res.type('text/plain').send(m ? 'google.com, pub-' + m[1] + ', DIRECT, f08c47fec0942fa0\n' : '# brak\n');
+});
+app.post('/api/owner/site', (req, res) => {
+  if (!ownerAuth(req, res)) return;
+  const b = req.body || {}, links = {}, bl = b.links || {};
+  for (const k of SITE_LINKS) { const u = cleanUrl(bl[k]); if (u === null) return res.status(400).json({ error: 'Link „' + k + '” musi być poprawnym adresem https://…' }); links[k] = u; }
+  const su = b.support || {}, sUrl = cleanUrl(su.url); if (sUrl === null) return res.status(400).json({ error: 'Link do wsparcia musi być poprawnym adresem https://…' });
+  const a = b.ads || {}, oUrl = cleanUrl(a.ownUrl); if (oUrl === null) return res.status(400).json({ error: 'Link banera musi być poprawnym adresem https://…' });
+  const client = String(a.client || '').trim(), slot = String(a.slot || '').trim();
+  if (client && !/^ca-pub-\d{10,20}$/.test(client)) return res.status(400).json({ error: 'ID AdSense ma wyglądać tak: ca-pub-1234567890123456.' });
+  if (slot && !/^\d{6,20}$/.test(slot)) return res.status(400).json({ error: 'ID jednostki reklamowej to same cyfry.' });
+  meta.site = { links, support: { url: sUrl, text: cleanTxt(su.text, 300) },
+    ads: { enabled: !!a.enabled, type: a.type === 'adsense' ? 'adsense' : 'own', client, slot, ownText: cleanTxt(a.ownText, 100), ownUrl: oUrl } };
+  store.save('meta', meta); audit(req, 'site', 'media/wsparcie/reklamy'); res.json(siteCfg());
+});
+app.get('/api/owner/site', (req, res) => { if (!ownerAuth(req, res)) return; res.json(siteCfg()); });
+
+function setSupporter(u, on) {
+  u.supporter = !!on;
+  if (on) grantAch(u, 'supporter');
+  else { delete u.ach.supporter; u.achNew = u.achNew.filter(x => x !== 'supporter'); u.profile.showcase = u.profile.showcase.filter(x => x !== 'supporter'); }
+  saveU(u); flushAch(u);
+  const p = players.get(u.id); if (p && p.ws) sendP(p, { type: 'me', user: pub(u) });
+}
+app.post('/api/owner/supporter', (req, res) => {
+  if (!ownerAuth(req, res)) return;
+  const b = req.body || {}, id = nameIndex.get(String(b.name || '').trim().toLowerCase()), u = id && users.get(id);
+  if (!u || isGuest(u)) return res.status(404).json({ error: 'Nie ma takiego konta (goście nie mogą być wspierającymi).' });
+  setSupporter(u, b.on !== false); audit(req, b.on === false ? 'supporter_off' : 'supporter_on', u.name); res.json({ ok: true, supporter: u.supporter });
+});
+app.get('/api/owner/supporters', (req, res) => {
+  if (!ownerAuth(req, res)) return;
+  res.json({ list: [...users.values()].filter(u => u.supporter).map(u => u.name).sort(), kofi: (meta.kofi || []).slice().reverse(), kofiOn: !!process.env.KOFI_TOKEN });
+});
+// automatyczne odznaki z Ko-fi (opcjonalne: ustaw KOFI_TOKEN w Environment i wpisz adres /api/kofi w Ko-fi → Webhooks)
+app.post('/api/kofi', express.urlencoded({ extended: false, limit: '20kb' }), (req, res) => {
+  const tok = process.env.KOFI_TOKEN; if (!tok) return res.status(404).end();
+  let d; try { d = JSON.parse(String((req.body || {}).data || '')); } catch { return res.status(400).end(); }
+  const h = x => crypto.createHash('sha256').update(String(x || '')).digest();
+  if (!crypto.timingSafeEqual(h(d.verification_token), h(tok))) return res.status(403).end();
+  if (!['Donation', 'Subscription'].includes(d.type)) return res.status(200).end();
+  if (!meta.kofiSeen) meta.kofiSeen = [];
+  if (d.message_id && meta.kofiSeen.includes(d.message_id)) return res.status(200).end();       // Ko-fi potrafi wysłać to samo dwa razy
+  if (d.message_id) { meta.kofiSeen.push(d.message_id); if (meta.kofiSeen.length > 200) meta.kofiSeen.shift(); }
+  let hit = null;
+  for (const w of (String(d.message || '') + ' ' + String(d.from_name || '')).split(/[\s,.;:!?()\[\]"'@#]+/)) {
+    if (w.length < 3) continue; const id = nameIndex.get(w.toLowerCase()), u = id && users.get(id); if (u && !isGuest(u)) { hit = u; break; }
+  }
+  if (hit) setSupporter(hit, true);
+  if (!meta.kofi) meta.kofi = [];
+  meta.kofi.push({ at: Date.now(), from: cleanTxt(d.from_name, 40), amount: cleanTxt(d.amount, 12), currency: cleanTxt(d.currency, 5), user: hit ? hit.name : null });
+  if (meta.kofi.length > 50) meta.kofi.shift();
+  store.save('meta', meta); res.status(200).end();
+});
+
 app.get('/api/texts', (req, res) => res.json(meta.texts || {}));
 app.post('/api/owner/changelog', (req, res) => {
   if (!ownerAuth(req, res)) return;
@@ -490,7 +567,7 @@ app.get('/api/owner/player', (req, res) => {
   if (!u) return res.status(404).json({ error: 'Nie ma takiego gracza.' });
   const p = players.get(u.id), g = p && p.game && !p.game.over ? p.game : null;
   res.json({ id: u.id, name: u.name, guest: isGuest(u), google: !!u.google, createdAt: u.createdAt, lastSeen: u.lastSeen, flags: u.flags,
-    online: !!(p && p.ws), liveGame: g ? g.id : null, banned: !!userBanned(u.id), friends: (u.friends || []).length, badges: u.badges.length,
+    online: !!(p && p.ws), supporter: !!u.supporter, liveGame: g ? g.id : null, banned: !!userBanned(u.id), friends: (u.friends || []).length, badges: u.badges.length,
     stats: Object.fromEntries(Object.entries(u.stats).map(([d, x]) => [d, { elo: x.elo, wins: x.wins, losses: x.losses, sgames: x.sgames }])),
     history: u.history.slice(-30).reverse() });
 });
@@ -554,7 +631,7 @@ app.get('/api/leaderboard', (req, res) => {
     .filter(u => !isGuest(u) && u.stats[diff].sgames > 0 && u.flags < FLAGS_HIDE && !userBanned(u.id))   // tabela bieżącego sezonu
     .sort((a, b) => b.stats[diff].elo - a.stats[diff].elo)
     .slice(0, 20)
-    .map(u => ({ name: u.name, avatar: u.profile.avatar, tag: (clubs.get(u.club) || {}).tag || '', elo: u.stats[diff].elo, wins: u.stats[diff].wins, losses: u.stats[diff].losses,
+    .map(u => ({ name: u.name, sup: !!u.supporter, avatar: u.profile.avatar, tag: (clubs.get(u.club) || {}).tag || '', elo: u.stats[diff].elo, wins: u.stats[diff].wins, losses: u.stats[diff].losses,
                  badges: [1, 2, 3].map(pl => u.badges.filter(b => b.place === pl).length) }));
   res.json(top);
 });
@@ -1267,7 +1344,7 @@ app.post('/api/player', (req, res) => {
   const stats = {};
   for (const d of Object.keys(DIFFS)) { const x = u.stats[d]; stats[d] = { elo: x.elo, wins: x.wins, losses: x.losses, bestMs: x.bestMs || null }; }
   const cl = clubs.get(u.club);
-  res.json({ name: u.name, guest: false, club: cl ? { id: cl.id, name: cl.name, tag: cl.tag, emoji: cl.emoji } : null, avatar: u.profile.avatar, bio: u.profile.bio, showcase: u.profile.showcase.filter(i => u.ach[i]), achCount: Object.keys(u.ach).length,
+  res.json({ name: u.name, guest: false, sup: !!u.supporter, club: cl ? { id: cl.id, name: cl.name, tag: cl.tag, emoji: cl.emoji } : null, avatar: u.profile.avatar, bio: u.profile.bio, showcase: u.profile.showcase.filter(i => u.ach[i]), achCount: Object.keys(u.ach).length,
              streak: liveStreak(u, warsawDay()), bestStreak: u.dstreak.best, since: u.createdAt, stats,
              medals: [1, 2, 3].map(pl => u.badges.filter(x => x.place === pl).length) });
 });

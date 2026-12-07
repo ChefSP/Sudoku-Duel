@@ -4,6 +4,11 @@ Ranked 1v1: ten sam sudoku dla obu graczy, wygrywa ten, kto pierwszy wypełni ca
 
 ## Funkcje
 
+- **Media, wsparcie, reklamy** (panel właściciela → „Media, wsparcie i reklamy"):
+  - linki do YouTube/Instagram/TikTok/Facebook/Discord/X pokazują się na stronie głównej (tylko `https://`);
+  - strona **Wspieram** (`/wspieram`) z linkiem np. do Ko-fi. Wspierający dostaje 💖 przy nicku i nie widzi reklam, a poza tym nic się nie zmienia (brak przewagi w grze). Odznakę nadajesz w panelu („Wspierający"). Opcjonalnie automatycznie: ustaw w Render → Environment zmienną `KOFI_TOKEN` (Ko-fi → Settings → API → Verification Token) i wpisz w Ko-fi → Webhooks adres `https://twoja-gra.onrender.com/api/kofi`; odznakę dostaje konto, którego nick gracz wpisał w wiadomości do wpłaty;
+  - reklamy są **domyślnie wyłączone**. Własny baner/sponsor działa bez zgód i firm. Google AdSense wymaga zatwierdzonego konta i włączonego w nim komunikatu o zgodach (RODO); `/ads.txt` generuje się sam. Reklamy są tylko w menu i na ekranie wyniku, nigdy w trakcie meczu.
+
 - **Powtórka meczu:** w historii (ostatnie 10 meczów klasycznych, Linie i Sprint) przycisk „▶ Powtórka” odtwarza ruchy obu graczy; błędne ruchy migają na czerwono.
 - **Kluby** (`/kluby`): do 30 osób, 1 klub na gracza, skrót [TAG] przy nicku w rankingu. Ranking klubów: wygrane członków z 7 dni, potem średnie Elo TOP 5. Założyciel edytuje opis, wyrzuca członków i rozwiązuje klub; admin może usunąć klub w panelu.
 
