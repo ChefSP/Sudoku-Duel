@@ -218,11 +218,12 @@ function initOwner(){
         + '<div class="muted">Założone: ' + fmtT(u.createdAt) + ' · ostatnio: ' + fmtT(u.lastSeen) + ' · znajomi: ' + u.friends + ' · odznaki: ' + u.badges + ' · unieważnione: ' + u.flags + '</div>'
         + '<table>' + Object.entries(u.stats).map(([d, s]) => '<tr><td>' + esc(DIFFN[d] || d) + '</td><td>Elo <b>' + s.elo + '</b></td><td>' + s.wins + '/' + s.losses + '</td><td><button class="sec" data-e="' + d + '">Ustaw Elo</button></td></tr>').join('') + '</table>'
         + '<div class="muted" style="margin-top:8px">Ostatnie mecze:</div>' + (u.history.slice(0, 8).map(h => '<div class="rep">' + esc(JSON.stringify(h).slice(0, 140)) + '</div>').join('') || '<div class="muted">brak</div>')
-        + '<div class="row">' + (u.liveGame ? '<button id="opWatch">👁 Oglądaj mecz</button>' : '') + '<button class="sec" id="opMsg">📩 Wiadomość</button><button class="sec" id="opWarn">⚠ Ostrzeż</button>' + (u.banned ? '' : '<button class="red" id="opBan">🚫 Zablokuj</button>') + '<button class="red" id="opDel">🗑 Usuń konto</button></div>';
+        + '<div class="row">' + (u.liveGame ? '<button id="opWatch">👁 Oglądaj mecz</button>' : '') + '<button class="sec" id="opMsg">📩 Wiadomość</button><button class="sec" id="opWarn">⚠ Ostrzeż</button>' + (u.banned ? '' : '<button class="red" id="opBan">🚫 Zablokuj</button>') + (u.ip ? '<button class="red" id="opIp">🌐 Zablokuj IP (' + esc(u.ip) + ')</button>' : '') + '<button class="red" id="opDel">🗑 Usuń konto</button></div>';
       $('opRes').querySelectorAll('[data-e]').forEach(b => b.onclick = async () => { const v = prompt('Nowe Elo dla ' + b.dataset.e + ' (100–4000):'); if (v === null) return; try { await oapi('elo', { userId: u.id, diff: b.dataset.e, elo: +v }); $('opGo').click(); } catch (e) { oerr(e); } });
       if ($('opWatch')) $('opWatch').onclick = () => watch(u.liveGame);
       $('opMsg').onclick = async () => { const t = prompt('Wiadomość dla ' + u.name + ' (zobaczy ją od razu, jeśli jest online):'); if (!t) return; try { await oapi('message', { userId: u.id, text: t }); alert('Wysłano.'); } catch (e) { oerr(e); } };
       $('opWarn').onclick = () => warn(u);
+      if ($('opIp')) $('opIp').onclick = () => ban({ type: 'ip', ip: u.ip }, u.ip);
       if ($('opBan')) $('opBan').onclick = () => ban({ type: 'user', userId: u.id }, u.name);
       $('opDel').onclick = async () => { const c = prompt('Usunięcie konta jest NIEODWRACALNE. Wpisz nick „' + u.name + '”, aby potwierdzić:'); if (c === null) return; try { await oapi('delete_user', { userId: u.id, confirm: c }); $('opRes').textContent = 'Konto usunięte.'; } catch (e) { oerr(e); } };
     } catch (e) { $('opRes').textContent = e.message; }

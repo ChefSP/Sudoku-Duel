@@ -88,6 +88,8 @@ setInterval(() => {
 }, 600e3).unref();
 
 function ipOf(req) {
+  const cf = req.headers['cf-connecting-ip'];                     // Render stoi za Cloudflare: ten nagłówek ustawia on, klient nie może go podrobić
+  if (cf) return String(cf).trim();
   const xf = req.headers['x-forwarded-for'];
   if (xf) return String(xf).split(',')[0].trim();
   return (req.socket && req.socket.remoteAddress) || 'x';
@@ -567,7 +569,7 @@ app.get('/api/owner/player', (req, res) => {
   if (!u) return res.status(404).json({ error: 'Nie ma takiego gracza.' });
   const p = players.get(u.id), g = p && p.game && !p.game.over ? p.game : null;
   res.json({ id: u.id, name: u.name, guest: isGuest(u), google: !!u.google, createdAt: u.createdAt, lastSeen: u.lastSeen, flags: u.flags,
-    online: !!(p && p.ws), supporter: !!u.supporter, liveGame: g ? g.id : null, banned: !!userBanned(u.id), friends: (u.friends || []).length, badges: u.badges.length,
+    ip: u.lastIp || '', online: !!(p && p.ws), supporter: !!u.supporter, liveGame: g ? g.id : null, banned: !!userBanned(u.id), friends: (u.friends || []).length, badges: u.badges.length,
     stats: Object.fromEntries(Object.entries(u.stats).map(([d, x]) => [d, { elo: x.elo, wins: x.wins, losses: x.losses, sgames: x.sgames }])),
     history: u.history.slice(-30).reverse() });
 });
@@ -907,7 +909,7 @@ function handleHello(ws, m) {
     try { old.close(4000, 'replaced'); } catch {}
   }
   if (!p) { p = { user, ws: null, game: null, idx: -1, graceTimer: null, last: null, rematchWant: false }; players.set(user.id, p); }
-  p.user = user; p.ws = ws; ws.p = p; p.ip = ws.ip;
+  p.user = user; p.ws = ws; ws.p = p; p.ip = ws.ip; user.lastIp = ws.ip;
   clearTimeout(p.graceTimer);
 
   send(ws, { type: 'hello', token, user: pub(user) });
@@ -1237,8 +1239,8 @@ function handleReport(p, m) {
   if (target.id === p.user.id) return;
   const dayAgo = Date.now() - 86400e3;
   for (const r of reports.values())
-    if (r.reporter.id === p.user.id && r.target.id === target.id && r.at > dayAgo)
-      return notice(p, 'Ten gracz został już przez Ciebie zgłoszony.');
+    if (r.reporter.id === p.user.id && r.target.id === target.id && r.reason === m.reason && r.at > dayAgo)
+      return notice(p, 'To zgłoszenie (ten gracz, ten powód) już wysłałeś. Możesz zgłosić go z innego powodu.');
   const note = String(m.note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
   const rep = {
     id: crypto.randomUUID(), at: Date.now(), status: 'open', reason: m.reason, note, match: ctx,
