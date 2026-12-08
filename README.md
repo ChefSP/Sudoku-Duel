@@ -104,6 +104,18 @@ npm start      # http://localhost:3000
 
 Progi rang: `RANKS`, minimum meczów do odznak: `SEASON_MIN_GAMES`. `DIFFS` (liczba pustych pól i długość blokady), `GRACE_MS` (czas na powrót do meczu), `HISTORY_MAX` i `ELO_LOG_MAX` (ile historii pamiętamy), progi anty-botowe `MIN_MOVE_MS`, `MIN_MS_PER_CELL`, `FLAGS_HIDE`.
 
+## Kopie zapasowe (v14, tylko właściciel)
+
+W `/owner.html` sekcja **💾 Kopie zapasowe**: przycisk pobiera plik JSON (konta, rankingi, blokady, kluby, zgłoszenia; bez załączników). Panel przypomina, gdy kopii nie było dłużej niż 7 dni. **Przywracanie** zastępuje wszystkie dane plikiem i restartuje serwer (Render uruchamia go sam). Wymaga wpisania `PRZYWRÓĆ`. Plik zawiera skróty haseł i adresy IP, więc trzymaj go prywatnie. Darmowa baza Neon ma własne, krótkie historyczne odtwarzanie, ale nie polegaj tylko na nim.
+
+## Zaproszenia (v14)
+
+Link `https://twoja-gra.onrender.com/?ref=Nick` w profilu (🎁 Zaproś znajomych). Gdy zaproszona osoba założy konto i rozegra 3 mecze z ludźmi, zapraszający dostaje osiągnięcia 🤝 (1), 📣 (3) i 🎖️ (10 osób). Zaproszenia z tego samego urządzenia lub adresu IP się nie liczą (ochrona przed farmieniem), więc znajomy w tym samym Wi‑Fi nie zostanie policzony.
+
+## Regulamin i prywatność (v14)
+
+`/regulamin.html` i `/prywatnosc.html` (linki w menu i przy zakładaniu konta). **Uzupełnij w obu plikach `public/*.html` adres e‑mail** (szukaj `[uzupełnij adres e-mail]`). To szablony, nie porada prawna. Gracz może sam usunąć konto w profilu („Usuń moje konto”).
+
 ## Ograniczenia anty-botowe (uczciwie)
 
 W zagadce dnia błąd blokuje planszę tak jak w grze (czas blokady zależy od poziomu), a liczba błędów i wpisane cyfry wracają po wyjściu i powrocie.

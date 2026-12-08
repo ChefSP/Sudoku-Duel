@@ -238,8 +238,9 @@ function trackDevice(u, ids, fp, ip) {
 
 const MEDIA_DIR = path.join(path.dirname(DATA_FILE), 'media');
 function makeJsonStore() {
-  let timer = null;
+  let timer = null, frozen = false;
   const write = () => {
+    if (frozen) return;
     const data = JSON.stringify({ version: 3, users: [...users.values()], reports: [...reports.values()], bans: [...banById.values()], feedback: [...feedback.values()], clubs: [...clubs.values()], meta });
     fs.writeFile(DATA_FILE + '.tmp', data, err => {
       if (!err) fs.rename(DATA_FILE + '.tmp', DATA_FILE, () => {});
@@ -263,6 +264,11 @@ function makeJsonStore() {
     },
     save() { schedule(); },
     remove() { schedule(); },
+    async replaceAll(d) {                                 // przywracanie kopii: nadpisz plik i zamroź zapisy (serwer zaraz się zrestartuje)
+      frozen = true; clearTimeout(timer);
+      fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify({ version: 3, users: d.users, reports: d.reports, bans: d.bans, feedback: d.feedback, clubs: d.clubs, meta: d.meta }));
+      fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
+    },
     // załączniki (zrzuty ekranu / wideo) leżą w osobnych plikach, żeby nie puchła pamięć
     async mediaPut(id, mime, buf) { await fs.promises.mkdir(MEDIA_DIR, { recursive: true }); await fs.promises.writeFile(path.join(MEDIA_DIR, id), buf); await fs.promises.writeFile(path.join(MEDIA_DIR, id + '.mime'), mime); },
     async mediaGet(id) { try { return { mime: await fs.promises.readFile(path.join(MEDIA_DIR, id + '.mime'), 'utf8'), buf: await fs.promises.readFile(path.join(MEDIA_DIR, id)) }; } catch { return null; } },
@@ -276,6 +282,7 @@ function makePgStore(url) {
   const ssl = process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false };
   const pool = new Pool({ connectionString: u.toString(), ssl, max: 5 });
   pool.on('error', e => console.error('pg pool:', e.message));
+  let frozen = false;
   const TABLE = { users: 'users', reports: 'reports', bans: 'bans', meta: 'meta', feedback: 'feedback', clubs: 'clubs' };    // stała lista (nic od użytkownika nie trafia do SQL)
   return {
     kind: 'Postgres',
@@ -289,12 +296,26 @@ function makePgStore(url) {
       return out;
     },
     save(kind, obj) {
+      if (frozen) return;
       pool.query(
         `INSERT INTO ${TABLE[kind]} (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
         [obj.id, JSON.stringify(obj)]
       ).catch(e => console.error('pg save:', e.message));
     },
+    async replaceAll(d) {
+      frozen = true;
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        for (const k of Object.keys(TABLE)) {
+          await c.query(`DELETE FROM ${TABLE[k]}`);
+          for (const o of (k === 'meta' ? d.meta : d[k])) await c.query(`INSERT INTO ${TABLE[k]} (id, data) VALUES ($1, $2)`, [o.id, JSON.stringify(o)]);
+        }
+        await c.query('COMMIT');
+      } catch (e) { await c.query('ROLLBACK').catch(() => {}); frozen = false; throw e; } finally { c.release(); }
+    },
     remove(kind, obj) {
+      if (frozen) return;
       pool.query(`DELETE FROM ${TABLE[kind]} WHERE id = $1`, [obj.id]).catch(e => console.error('pg delete:', e.message));
     },
     async mediaPut(id, mime, buf) { await pool.query('INSERT INTO media (id, mime, data, at) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data', [id, mime, buf, Date.now()]); },
@@ -379,6 +400,8 @@ app.use((req, res, next) => {
   }
   next();
 });
+app.use('/api/backup/restore', (req, res, next) => { try { if (roleOf(req) === 'owner') return next(); } catch {} res.status(401).json({ error: 'Zły klucz.' }); });   // duży plik wczytujemy dopiero po sprawdzeniu klucza
+app.use('/api/backup/restore', express.json({ limit: '60mb' }));
 app.use('/api/owner', express.json({ limit: '64kb' }));
 app.use(express.json({ limit: '8kb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -473,6 +496,7 @@ setInterval(() => {                                            // sprzątanie: 4
 
 // ================= PANEL WŁAŚCICIELA, ZMIANY, TEKSTY =================
 const DEFAULT_CHANGELOG = [
+  { v: '14.0', date: '2026-12-08', title: 'Zaproszenia, regulamin, kopie', items: ['Zaproś znajomych linkiem z profilu i zbieraj osiągnięcia (🤝 📣 🎖️).', 'Regulamin i Polityka prywatności.', 'Możesz sam usunąć swoje konto w profilu.', 'Kopie zapasowe bazy w panelu właściciela.'] },
   { v: '13.0', date: '2026-12-08', title: 'Blokada urządzeń', items: ['Zablokowany gracz nie wejdzie już ponownie z tego samego telefonu lub komputera, także jako gość.', 'Panel admina i właściciela: lista kont z adresami IP oraz wybór zakresu blokady.'] },
   { v: '12.0', date: '2026-11-09', title: 'Wspieram i media', items: ['Linki do mediów twórcy na stronie głównej.', 'Strona „Wspieram” i odznaka 💖 Wspierający (bez reklam).', 'Miejsce na baner w menu i na ekranie wyniku (nigdy w trakcie meczu).'] },
   { v: '11.0', date: '2026-11-09', title: 'Powtórki i kluby', items: ['Powtórka meczu: odtwarzanie ruchów obu graczy w czasie (ostatnie 10 meczów w historii).', 'Kluby: zakładanie, dołączanie, ranking klubów i skrót [TAG] przy nicku.', 'Osiągnięcie „Drużynowy gracz”.'] },
@@ -623,11 +647,7 @@ app.post('/api/owner/elo', (req, res) => {
   const p = players.get(u.id); if (p && p.ws) sendP(p, { type: 'me', user: pub(u) });
   audit(req, 'elo', u.name + ' ' + d + ' → ' + elo); res.json({ ok: true });
 });
-app.post('/api/owner/delete_user', (req, res) => {
-  if (!ownerAuth(req, res)) return;
-  const u = users.get(String((req.body || {}).userId || ''));
-  if (!u) return res.status(404).json({ error: 'Nie ma takiego gracza.' });
-  if (String(req.body.confirm || '').toLowerCase() !== u.name.toLowerCase()) return res.status(400).json({ error: 'Wpisz nick gracza, aby potwierdzić.' });
+function purgeUser(u) {
   if (u.club) leaveClub(u);
   const p = players.get(u.id);
   if (p) { if (p.game && !p.game.over) endGame(p.game, 1 - p.idx, 'banned', { void: true }); if (p.ws) { try { p.ws.close(4004, 'deleted'); } catch {} } }
@@ -635,7 +655,23 @@ app.post('/api/owner/delete_user', (req, res) => {
   for (const o of users.values()) { // sprzątanie znajomych
     for (const k of ['friends', 'fin', 'fout']) if (Array.isArray(o[k]) && o[k].includes(u.id)) { o[k] = o[k].filter(x => x !== u.id); saveU(o); }
   }
-  removeU(u); audit(req, 'delete_user', u.name); res.json({ ok: true });
+  removeU(u);
+}
+app.post('/api/account/delete', (req, res) => {          // użytkownik usuwa własne konto (RODO)
+  if (limited('accdel:' + ipOf(req), 5, 3600e3)) return res.status(429).json({ error: 'Za dużo prób.' });
+  const { token, password, confirm } = req.body || {}, u = userByToken(token);
+  if (!u || isGuest(u)) return res.status(401).json({ error: 'Zaloguj się na konto.' });
+  if (String(confirm || '').toLowerCase() !== u.name.toLowerCase()) return res.status(400).json({ error: 'Wpisz swój nick, aby potwierdzić.' });
+  if (u.pass && !(typeof password === 'string' && checkPassword(password, u.pass))) return res.status(403).json({ error: 'Złe hasło.' });
+  purgeUser(u); res.json({ ok: true });
+});
+app.post('/api/owner/delete_user', (req, res) => {
+  if (!ownerAuth(req, res)) return;
+  const u = users.get(String((req.body || {}).userId || ''));
+  if (!u) return res.status(404).json({ error: 'Nie ma takiego gracza.' });
+  if (String(req.body.confirm || '').toLowerCase() !== u.name.toLowerCase()) return res.status(400).json({ error: 'Wpisz nick gracza, aby potwierdzić.' });
+  purgeUser(u);
+  audit(req, 'delete_user', u.name); res.json({ ok: true });
 });
 app.post('/api/owner/reset_ranking', (req, res) => {
   if (!ownerAuth(req, res)) return;
@@ -728,6 +764,29 @@ async function verifyTurnstile(token, ip) {
   } catch { return false; }
 }
 
+// ---------- zaproszenia ----------
+const INVITE_NEED = 3, INVITE_MAX = 200;
+function applyRef(user, ref, req) {           // zapamiętuje, kto zaprosił (nagroda dopiero po INVITE_NEED meczach zaproszonego)
+  if (user.invitedBy || typeof ref !== 'string' || !NAME_RE.test(ref)) return;
+  const inv = users.get(nameIndex.get(ref.toLowerCase()));
+  if (!inv || inv.id === user.id || isGuest(inv) || inv.bot || userBanned(inv.id)) return;
+  const myDevs = new Set([...(user.devs || []), ...devIds(cookieDev(req), (req.body || {}).dev)]), myIp = ipOf(req);
+  if ((inv.devs || []).some(d => myDevs.has(d)) || (inv.ips || []).some(x => x.ip === myIp) || inv.lastIp === myIp) return;   // zaproszenie samego siebie
+  if ((inv.invited || []).length >= INVITE_MAX) return;
+  user.invitedBy = inv.id; user.invDone = false;
+  inv.invited = inv.invited || []; inv.invited.push(user.id); saveU(inv);
+}
+function inviteProgress(u) {
+  if (!u || u.bot || !u.invitedBy) return;
+  u.cnt.played = (u.cnt.played || 0) + 1;
+  if (u.invDone || u.cnt.played < INVITE_NEED) return;
+  u.invDone = true;
+  const inv = users.get(u.invitedBy); if (!inv || userBanned(u.id)) return;
+  inv.invOk = (inv.invOk || 0) + 1;
+  for (const [n, id] of [[1, 'inv_1'], [3, 'inv_3'], [10, 'inv_10']]) if (inv.invOk >= n) grantAch(inv, id);
+  saveU(inv); flushAch(inv);
+  const p = players.get(inv.id); if (p && p.ws) notice(p, '🎁 Twój zaproszony znajomy (' + u.name + ') rozegrał ' + INVITE_NEED + ' mecze! Zaproszeni z nagrodą: ' + inv.invOk + '.');
+}
 app.post('/api/register', async (req, res) => {
   if (deviceGuard(req, res)) return;
   const ip = ipOf(req);
@@ -751,6 +810,7 @@ app.post('/api/register', async (req, res) => {
   if (!users.has(user.id)) users.set(user.id, user);
   nameIndex.set(name.toLowerCase(), user.id);
   linkDevice(req, user);
+  if (!me || !me.invitedBy) applyRef(user, (req.body || {}).ref, req);
   const t = newSession(user);
   saveU(user);
   res.json({ token: t });
@@ -807,6 +867,7 @@ app.post('/api/google', async (req, res) => {
     user.google = info.sub;
     users.set(user.id, user);
     nameIndex.set(name.toLowerCase(), user.id);
+    linkDevice(req, user); applyRef(user, (req.body || {}).ref, req);
   }
   const ub = userBanned(user.id);
   if (ub) return res.status(403).json({ error: 'Konto zablokowane' + (ub.reason ? ': ' + ub.reason : '.') });
@@ -1366,6 +1427,9 @@ const ACH = [
   { id: 'daily_30',     icon: '👑', name: 'Seria 30 dni',       desc: 'Rozwiązuj Zagadkę dnia 30 dni z rzędu.' },
   { id: 'club_join',    icon: '🛡️', name: 'Drużynowy gracz',    desc: 'Dołącz do klubu albo załóż własny.' },
   { id: 'season_medal', icon: '🏆', name: 'Medalista sezonu',   desc: 'Zakończ sezon w TOP 3 na dowolnym poziomie.' },
+  { id: 'inv_1',        icon: '🤝', name: 'Zapraszający',       desc: 'Zaproś znajomego, który rozegra 3 mecze.' },
+  { id: 'inv_3',        icon: '📣', name: 'Rekruter',           desc: 'Zaproś 3 znajomych, którzy rozegrają po 3 mecze.' },
+  { id: 'inv_10',       icon: '🎖️', name: 'Ambasador',          desc: 'Zaproś 10 znajomych, którzy rozegrają po 3 mecze.' },
   { id: 'supporter',    icon: '💖', name: 'Wspierający',        desc: 'Dziękujemy za wsparcie gry!' }
 ];
 const ACH_IDS = new Set(ACH.map(a => a.id));
@@ -1380,6 +1444,7 @@ function flushAch(u) {
 }
 const SPEED_MS = { easy: 150e3, medium: 240e3, hard: 420e3 };
 function awardAfterGame(g, wu, lu, winnerIdx, reason, ms, eloGap) {
+  if (!g.bot && !wu.bot && !lu.bot) { inviteProgress(wu); inviteProgress(lu); }
   if (g.bot || lu.bot || wu.bot || isGuest(wu)) return;
   const mode = g.mode;
   wu.cnt.wins = (wu.cnt.wins || 0) + 1;
@@ -1564,7 +1629,8 @@ app.post('/api/profile', (req, res) => {
                  bestMs: s.bestMs || null, avgMs: s.solved ? Math.round(s.sumMs / s.solved) : null };
   }
   res.json({ name: u.name, stats, history: u.history.slice(-50).reverse(), eloLog: u.eloLog, badges: u.badges.slice().reverse(),
-             profile: u.profile, ach: u.ach, streak: liveStreak(u, warsawDay()), bestStreak: u.dstreak.best });
+             profile: u.profile, ach: u.ach, streak: liveStreak(u, warsawDay()), bestStreak: u.dstreak.best,
+             nopass: !u.pass, invite: { sent: (u.invited || []).length, ok: u.invOk || 0, need: INVITE_NEED } });
 });
 
 // ---------- panel admina ----------
@@ -1668,6 +1734,33 @@ app.post('/api/admin/ban', (req, res) => {
   res.json(adminOverview());
 });
 app.get('/api/admin/whoami', (req, res) => { if (adminAuth(req, res)) res.json({ role: req.role }); });
+// ---------- kopie zapasowe ----------
+app.get('/api/owner/backup', (req, res) => {
+  if (!ownerAuth(req, res)) return;
+  if (limited('bk:' + ipOf(req), 6, 600e3)) return res.status(429).json({ error: 'Za dużo pobrań, spróbuj za kilka minut.' });
+  const out = JSON.stringify({ format: 'sudoku-duel-backup', version: 3, at: Date.now(), users: [...users.values()], reports: [...reports.values()], bans: [...banById.values()],
+                               feedback: [...feedback.values()], clubs: [...clubs.values()], meta: [meta] });
+  meta.lastBackup = Date.now(); store.save('meta', meta); audit(req, 'backup', 'pobrano kopię (' + users.size + ' kont)');
+  res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="sudoku-duel-backup-' + new Date().toISOString().slice(0, 10) + '.json"', 'Cache-Control': 'no-store' });
+  res.send(out);
+});
+app.post('/api/backup/restore', async (req, res) => {
+  if (!ownerAuth(req, res)) return;
+  if (limited('rs:' + ipOf(req), 3, 600e3)) return res.status(429).json({ error: 'Za dużo prób.' });
+  const b = req.body || {}, d = b.data;
+  if (b.confirm !== 'PRZYWRÓĆ') return res.status(400).json({ error: 'Wpisz PRZYWRÓĆ, aby potwierdzić.' });
+  if (!d || d.format !== 'sudoku-duel-backup' || !Array.isArray(d.users) || !Array.isArray(d.meta) || d.meta.length !== 1)
+    return res.status(400).json({ error: 'To nie jest plik kopii Sudoku Duel.' });
+  for (const k of ['reports', 'bans', 'feedback', 'clubs']) if (!Array.isArray(d[k])) d[k] = [];
+  const okId = o => o && typeof o.id === 'string' && o.id.length > 0 && o.id.length < 100;
+  for (const k of ['users', 'reports', 'bans', 'feedback', 'clubs', 'meta']) if (!d[k].every(okId)) return res.status(400).json({ error: 'Uszkodzony plik kopii (' + k + ').' });
+  if (!d.users.every(u => typeof u.name === 'string' && u.stats && typeof u.stats === 'object')) return res.status(400).json({ error: 'Uszkodzony plik kopii (konta).' });
+  try { await store.replaceAll(d); } catch (e) { return res.status(500).json({ error: 'Nie udało się zapisać: ' + e.message }); }
+  console.log('PRZYWRÓCONO kopię: ' + d.users.length + ' kont');
+  res.json({ ok: true, users: d.users.length, restart: !process.env.NO_RESTORE_EXIT });
+  if (!process.env.NO_RESTORE_EXIT) setTimeout(() => process.exit(0), 800);       // Render uruchomi serwer od nowa już z przywróconymi danymi
+});
+
 app.get('/api/admin/stats', (req, res) => {
   if (!ownerAuth(req, res)) return;
   const now = Date.now(); let reg = 0, guests = 0, a24 = 0, a7 = 0;
@@ -1677,7 +1770,7 @@ app.get('/api/admin/stats', (req, res) => {
   res.json({ registered: reg, guests, active24h: a24, active7d: a7, online: live.length, games: games.size, queued, rooms: rooms.size,
              openReports: [...reports.values()].filter(r => r.status === 'open').length, openFeedback: [...feedback.values()].filter(f => f.status === 'open').length,
              bans: [...banById.values()].filter(liveBan).length, season: meta.season, db: store.kind, uptimeMin: Math.round(process.uptime() / 60),
-             announce: meta.announce && meta.announce.until > now ? meta.announce : null });
+             announce: meta.announce && meta.announce.until > now ? meta.announce : null, lastBackup: meta.lastBackup || 0 });
 });
 app.post('/api/admin/warn', (req, res) => {
   if (!adminAuth(req, res)) return;

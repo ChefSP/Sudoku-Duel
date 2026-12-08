@@ -207,6 +207,12 @@ function initOwner(){
   <h2>💖 Wspierający</h2><div class="card"><div class="muted" id="kofiInfo"></div>
     <input type="text" id="supName" placeholder="Nick gracza" style="margin-top:8px"><div class="row"><button id="supOn">Nadaj odznakę</button><button class="sec" id="supOff">Odbierz</button></div>
     <div style="margin-top:10px"><b>Obecni:</b> <span id="supList" class="muted"></span></div><div id="kofiLog" style="margin-top:8px"></div></div>
+  <h2>💾 Kopie zapasowe</h2><div class="card"><div id="bkInfo" style="font-weight:600"></div>
+    <div class="muted" style="margin-top:6px">Plik zawiera konta, rankingi, blokady, kluby i zgłoszenia (bez załączników ze zrzutami). Przechowuj go prywatnie – są w nim hasła w postaci skrótów i adresy IP. Zalecane: raz w tygodniu.</div>
+    <div class="row"><button id="bkGo">⬇ Pobierz kopię</button></div>
+    <div class="muted" style="margin-top:14px"><b>Przywracanie</b> – zastępuje WSZYSTKIE obecne dane danymi z pliku i restartuje serwer (ok. minuty przerwy).</div>
+    <input type="file" id="bkFile" accept=".json,application/json" style="margin-top:6px"><input type="text" id="bkConf" placeholder="Wpisz PRZYWRÓĆ, aby potwierdzić" style="margin-top:6px">
+    <div class="row"><button class="red" id="bkRestore">Przywróć z pliku</button></div></div>
   <h2>⚠️ Strefa niebezpieczna</h2><div class="card"><b>Reset rankingu</b><div class="muted">Wszyscy rejestrowani wracają do 1000 Elo. Top 3 trafia do historii sezonów.</div>
     <select id="rrDiff"><option value="all">Wszystkie poziomy</option>${Object.entries(DIFFN).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
     <div class="row"><button class="red" id="rrGo">Zresetuj ranking</button></div></div>
@@ -217,8 +223,30 @@ function initOwner(){
       const s = await api('stats'), it = (n, v) => '<div class="stat"><span class="muted">' + n + '</span><b>' + v + '</b></div>';
       $('stats').innerHTML = it('Online', s.online) + it('Mecze teraz', s.games) + it('W kolejce', s.queued) + it('Konta', s.registered) + it('Goście', s.guests) + it('Aktywni 24 h', s.active24h) + it('Aktywni 7 dni', s.active7d)
         + it('Zgłoszenia', s.openReports) + it('Pomysły/błędy', s.openFeedback) + it('Blokady', s.bans) + it('Sezon', esc(s.season || '-')) + it('Baza', esc(s.db)) + it('Uptime', s.uptimeMin + ' min');
+      const days = s.lastBackup ? Math.floor((Date.now() - s.lastBackup) / 86400e3) : null;
+      $('bkInfo').textContent = days === null ? '⚠️ Nigdy nie pobrano kopii zapasowej!' : (days > 7 ? '⚠️ ' : '✅ ') + 'Ostatnia kopia: ' + fmtT(s.lastBackup) + (days > 0 ? ' (' + days + ' dni temu)' : ' (dziś)');
+      $('bkInfo').style.color = days === null || days > 7 ? '#e0a030' : '';
       $('anNow').textContent = s.announce ? 'Aktywne: „' + s.announce.text + '” do ' + fmtT(s.announce.until) : 'Brak aktywnego ogłoszenia.';
     } catch (e) { $('stats').textContent = e.message; }
+  };
+  $('bkGo').onclick = async () => {
+    try {
+      const r = await fetch('/api/owner/backup', { headers: { 'x-admin-key': key } });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Błąd ' + r.status);
+      const b = await r.blob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sudoku-duel-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); loadStats();
+    } catch (e) { oerr(e); }
+  };
+  $('bkRestore').onclick = async () => {
+    const f = $('bkFile').files[0]; if (!f) return alert('Wybierz plik kopii.');
+    if ($('bkConf').value.trim() !== 'PRZYWRÓĆ') return alert('Wpisz PRZYWRÓĆ w polu potwierdzenia.');
+    if (!confirm('Na pewno? Obecne dane zostaną ZASTĄPIONE danymi z pliku. Najpierw pobierz aktualną kopię!')) return;
+    try {
+      const data = JSON.parse(await f.text());
+      const r = await fetch('/api/backup/restore', { method: 'POST', headers: { 'x-admin-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ confirm: 'PRZYWRÓĆ', data }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Błąd ' + r.status);
+      alert('Przywrócono ' + d.users + ' kont. Serwer się restartuje – odśwież stronę za minutę.');
+    } catch (e) { oerr(e); }
   };
   $('anGo').onclick = async () => { try { await api('announce', { text: $('anText').value, minutes: +$('anMin').value }); $('anText').value = ''; loadStats(); } catch (e) { oerr(e); } };
   $('anOff').onclick = async () => { try { await api('announce', { text: '' }); loadStats(); } catch (e) { oerr(e); } };
