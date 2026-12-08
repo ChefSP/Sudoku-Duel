@@ -197,11 +197,44 @@ const clubs = new Map();                          // kluby: id -> { id, name, ta
 const feedback = new Map();                       // zgłoszenia pomysłów i błędów (tekst w bazie, załączniki osobno)
 const saveU = u => { if (!u.bot) store.save('users', u); };
 const removeU = u => store.remove('users', u);
-function indexBan(b) { banById.set(b.id, b); (b.type === 'ip' ? banIp : banUser).set(b.value, b); }
-function unindexBan(b) { banById.delete(b.id); (b.type === 'ip' ? banIp : banUser).delete(b.value); }
+const banDev = new Map();                          // identyfikator urządzenia -> blokada
+function indexBan(b) {
+  banById.set(b.id, b);
+  if (b.type === 'device') for (const d of b.devs || []) banDev.set(d, b); else (b.type === 'ip' ? banIp : banUser).set(b.value, b);
+}
+function unindexBan(b) {
+  banById.delete(b.id);
+  if (b.type === 'device') { for (const d of b.devs || []) if (banDev.get(d) === b) banDev.delete(d); } else (b.type === 'ip' ? banIp : banUser).delete(b.value);
+}
 const liveBan = b => (b && (!b.until || b.until > Date.now())) ? b : null;
 const userBanned = id => liveBan(banUser.get(id));
 const ipBanned = ip => liveBan(banIp.get(ip));
+// Urządzenie rozpoznajemy po: ciasteczku nadanym przez serwer (sd_dev), kopii identyfikatora z pamięci przeglądarki oraz (słabiej) odcisku przeglądarki + znanym adresie IP.
+const DEV_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, FP_RE = /^[0-9a-f]{16,64}$/;
+function cookieDev(req) {
+  const m = /(?:^|;\s*)sd_dev=([0-9a-f-]{36})/.exec(String((req.headers && req.headers.cookie) || ''));
+  return m && DEV_RE.test(m[1]) ? m[1] : '';
+}
+const devIds = (cookie, claim) => [...new Set([cookie, DEV_RE.test(String(claim || '')) ? String(claim) : ''].filter(Boolean))];
+const cleanFp = fp => FP_RE.test(String(fp || '')) ? String(fp) : '';
+function deviceBanned(ids, fp, ip) {
+  for (const id of ids) { const b = liveBan(banDev.get(id)); if (b) return b; }
+  if (fp) for (const b of banById.values()) if (b.type === 'device' && liveBan(b) && (b.fps || []).includes(fp) && (b.ips || []).includes(ip)) return b;
+  return null;
+}
+function trackDevice(u, ids, fp, ip) {
+  let ch = false;
+  if (!Array.isArray(u.devs)) u.devs = []; if (!Array.isArray(u.fps)) u.fps = []; if (!Array.isArray(u.ips)) u.ips = [];
+  for (const id of ids) if (!u.devs.includes(id)) { u.devs.push(id); ch = true; }
+  if (u.devs.length > 8) u.devs = u.devs.slice(-8);
+  if (fp && !u.fps.includes(fp)) { u.fps.push(fp); ch = true; if (u.fps.length > 4) u.fps.shift(); }
+  if (ip) {
+    const i = u.ips.findIndex(x => x.ip === ip);
+    if (i < 0) { u.ips.unshift({ ip, at: Date.now() }); ch = true; if (u.ips.length > 10) u.ips.pop(); }
+    else if (Date.now() - u.ips[i].at > 3600e3) { u.ips[i].at = Date.now(); ch = true; }
+  }
+  return ch;
+}
 
 const MEDIA_DIR = path.join(path.dirname(DATA_FILE), 'media');
 function makeJsonStore() {
@@ -338,6 +371,14 @@ function pub(u) {
 // ================= HTTP =================
 const app = express();
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  if (!cookieDev(req)) {
+    const id = crypto.randomUUID(), secure = String(req.headers['x-forwarded-proto'] || '').includes('https') || !!req.headers['cf-visitor'];
+    res.setHeader('Set-Cookie', 'sd_dev=' + id + '; Max-Age=63072000; Path=/; HttpOnly; SameSite=Lax' + (secure ? '; Secure' : ''));
+    req.headers.cookie = (req.headers.cookie ? req.headers.cookie + '; ' : '') + 'sd_dev=' + id;
+  }
+  next();
+});
 app.use('/api/owner', express.json({ limit: '64kb' }));
 app.use(express.json({ limit: '8kb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -432,6 +473,7 @@ setInterval(() => {                                            // sprzątanie: 4
 
 // ================= PANEL WŁAŚCICIELA, ZMIANY, TEKSTY =================
 const DEFAULT_CHANGELOG = [
+  { v: '13.0', date: '2026-12-08', title: 'Blokada urządzeń', items: ['Zablokowany gracz nie wejdzie już ponownie z tego samego telefonu lub komputera, także jako gość.', 'Panel admina i właściciela: lista kont z adresami IP oraz wybór zakresu blokady.'] },
   { v: '12.0', date: '2026-11-09', title: 'Wspieram i media', items: ['Linki do mediów twórcy na stronie głównej.', 'Strona „Wspieram” i odznaka 💖 Wspierający (bez reklam).', 'Miejsce na baner w menu i na ekranie wyniku (nigdy w trakcie meczu).'] },
   { v: '11.0', date: '2026-11-09', title: 'Powtórki i kluby', items: ['Powtórka meczu: odtwarzanie ruchów obu graczy w czasie (ostatnie 10 meczów w historii).', 'Kluby: zakładanie, dołączanie, ranking klubów i skrót [TAG] przy nicku.', 'Osiągnięcie „Drużynowy gracz”.'] },
   { v: '10.0', date: '2026-11-08', title: 'Profil i osiągnięcia', items: ['Profil: awatar, opis i wizytówka z 3 osiągnięć; klik w nick w rankingu otwiera profil gracza.', '22 osiągnięcia (wygrana bez błędu, powrót po blokadzie, rangi, tryby, serie).', 'Seria dni z rzędu w Zagadce dnia.', 'Przycisk „Udostępnij wynik” z obrazkiem po wygranej.'] },
@@ -612,6 +654,35 @@ app.post('/api/owner/reset_ranking', (req, res) => {
   for (const p of players.values()) if (p.ws) { sendP(p, { type: 'me', user: pub(p.user) }); notice(p, 'Ranking został zresetowany przez właściciela.'); }
   audit(req, 'reset_ranking', diffs.join(',')); res.json({ ok: true, diffs });
 });
+const isIpish = q => /^[0-9a-f.:]{3,45}$/i.test(q) && /[.:]/.test(q);
+function linkedOf(u) {
+  const byDev = [], byIp = [], devs = new Set(u.devs || []), ips = new Set((u.ips || []).map(x => x.ip));
+  for (const o of users.values()) {
+    if (o.id === u.id || o.bot) continue;
+    const row = { id: o.id, name: o.name, guest: isGuest(o), banned: !!userBanned(o.id), lastSeen: o.lastSeen };
+    if ((o.devs || []).some(d => devs.has(d))) byDev.push(row); else if ((o.ips || []).some(x => ips.has(x.ip))) byIp.push(row);
+  }
+  const top = a => a.sort((x, y) => y.lastSeen - x.lastSeen).slice(0, 15);
+  return { byDev: top(byDev), byIp: top(byIp) };
+}
+app.get('/api/admin/players', (req, res) => {
+  if (!adminAuth(req, res)) return;
+  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 45), page = Math.max(0, +req.query.page || 0), per = 30, guests = req.query.guests !== '0';
+  let list = [...users.values()].filter(u => !u.bot && (guests || !isGuest(u)));
+  if (q) list = list.filter(u => isIpish(q) ? (u.ips || []).some(x => x.ip.startsWith(q)) || (u.lastIp || '').startsWith(q) : u.name.toLowerCase().includes(q));
+  list.sort((a, b) => b.lastSeen - a.lastSeen);
+  res.json({ total: list.length, page, per, rows: list.slice(page * per, page * per + per).map(u => ({
+    id: u.id, name: u.name, guest: isGuest(u), createdAt: u.createdAt, lastSeen: u.lastSeen, ip: u.lastIp || '', ipCount: (u.ips || []).length, devCount: (u.devs || []).length,
+    online: !!(players.get(u.id) || {}).ws, banned: !!userBanned(u.id), flags: u.flags, supporter: !!u.supporter })) });
+});
+app.get('/api/admin/player_detail', (req, res) => {
+  if (!adminAuth(req, res)) return;
+  const u = users.get(String(req.query.id || ''));
+  if (!u || u.bot) return res.status(404).json({ error: 'Nie ma takiego gracza.' });
+  const ub = userBanned(u.id), db = deviceBanned(u.devs || [], '', '');
+  res.json({ id: u.id, name: u.name, guest: isGuest(u), createdAt: u.createdAt, lastSeen: u.lastSeen, ips: u.ips || [], devCount: (u.devs || []).length, fpCount: (u.fps || []).length,
+    banned: ub ? { reason: ub.reason, until: ub.until || null } : null, deviceBanned: db ? { reason: db.reason, until: db.until || null } : null, flags: u.flags, linked: linkedOf(u) });
+});
 app.get('/api/admin/user_basic', (req, res) => { if (adminAuth(req, res)) res.json({ ok: true }); });
 
 app.get('/api/config', (req, res) => {
@@ -658,6 +729,7 @@ async function verifyTurnstile(token, ip) {
 }
 
 app.post('/api/register', async (req, res) => {
+  if (deviceGuard(req, res)) return;
   const ip = ipOf(req);
   if (limited('reg:' + ip, 5, 3600e3)) return res.status(429).json({ error: 'Za dużo prób, spróbuj później.' });
   const { name, password, captcha, token } = req.body || {};
@@ -678,12 +750,20 @@ app.post('/api/register', async (req, res) => {
   user.pass = hashPassword(password);
   if (!users.has(user.id)) users.set(user.id, user);
   nameIndex.set(name.toLowerCase(), user.id);
+  linkDevice(req, user);
   const t = newSession(user);
   saveU(user);
   res.json({ token: t });
 });
 
+function deviceGuard(req, res) {
+  const b = deviceBanned(devIds(cookieDev(req), (req.body || {}).dev), cleanFp((req.body || {}).fp), ipOf(req));
+  if (b) { res.status(403).json({ error: 'To urządzenie zostało zablokowane' + (b.reason ? ': ' + b.reason : '.') }); return true; }
+  return false;
+}
+function linkDevice(req, user) { if (trackDevice(user, devIds(cookieDev(req), (req.body || {}).dev), cleanFp((req.body || {}).fp), ipOf(req))) saveU(user); }
 app.post('/api/login', (req, res) => {
+  if (deviceGuard(req, res)) return;
   const ip = ipOf(req);
   const { name, password } = req.body || {};
   if (typeof name !== 'string' || typeof password !== 'string' || password.length > 100)
@@ -695,12 +775,14 @@ app.post('/api/login', (req, res) => {
   if (!checkPassword(password, user && user.pass)) return res.status(401).json({ error: 'Zły nick lub hasło.' });
   const ub = userBanned(user.id);
   if (ub) return res.status(403).json({ error: 'Konto zablokowane' + (ub.reason ? ': ' + ub.reason : '.') });
+  linkDevice(req, user);
   res.json({ token: newSession(user) });
   saveU(user);
 });
 
 app.post('/api/google', async (req, res) => {
   if (!GOOGLE_CLIENT_ID) return res.status(404).json({ error: 'Logowanie Google nie jest włączone.' });
+  if (deviceGuard(req, res)) return;
   const ip = ipOf(req);
   if (limited('google:' + ip, 20, 600e3)) return res.status(429).json({ error: 'Za dużo prób.' });
   const { credential, token } = req.body || {};
@@ -728,6 +810,7 @@ app.post('/api/google', async (req, res) => {
   }
   const ub = userBanned(user.id);
   if (ub) return res.status(403).json({ error: 'Konto zablokowane' + (ub.reason ? ': ' + ub.reason : '.') });
+  linkDevice(req, user);
   const t = newSession(user);
   saveU(user);
   res.json({ token: t });
@@ -773,11 +856,13 @@ wss.on('connection', (ws, req) => {
   const ip = ipOf(req);
   const ib = ipBanned(ip);
   if (ib) { send(ws, { type: 'banned', reason: ib.reason || '', until: ib.until || null }); ws.close(4003, 'banned'); return; }
+  const db0 = deviceBanned(devIds(cookieDev(req), ''), '', ip);
+  if (db0) { send(ws, { type: 'banned', reason: db0.reason || '', until: db0.until || null }); ws.close(4003, 'banned'); return; }
   if ((ipConns.get(ip) || 0) >= MAX_CONN_PER_IP) { ws.close(1008, 'limit'); return; }
   ipConns.set(ip, (ipConns.get(ip) || 0) + 1);
 
   let msgCount = 0, msgTick = Date.now();
-  ws.p = null; ws.ip = ip;
+  ws.p = null; ws.ip = ip; ws.cdev = cookieDev(req);
 
   ws.on('message', raw => {
     const now = Date.now();
@@ -887,6 +972,8 @@ wss.on('connection', (ws, req) => {
 });
 
 function handleHello(ws, m) {
+  const dids = devIds(ws.cdev, m.dev), dfp = cleanFp(m.fp), db = deviceBanned(dids, dfp, ws.ip);
+  if (db) { send(ws, { type: 'banned', reason: db.reason || '', until: db.until || null }); ws.close(4003, 'banned'); return; }
   let user = userByToken(m.token), token = m.token;
   if (!user) {
     user = newUser(guestName());
@@ -909,7 +996,8 @@ function handleHello(ws, m) {
     try { old.close(4000, 'replaced'); } catch {}
   }
   if (!p) { p = { user, ws: null, game: null, idx: -1, graceTimer: null, last: null, rematchWant: false }; players.set(user.id, p); }
-  p.user = user; p.ws = ws; ws.p = p; p.ip = ws.ip; user.lastIp = ws.ip;
+  p.user = user; p.ws = ws; ws.p = p; p.ip = ws.ip; user.lastIp = ws.ip; p.dids = dids; p.dfp = dfp;
+  if (trackDevice(user, dids, dfp, ws.ip)) saveU(user);
   clearTimeout(p.graceTimer);
 
   send(ws, { type: 'hello', token, user: pub(user) });
@@ -1503,7 +1591,7 @@ function audit(req, action, detail) {                          // dziennik dzia�
   if (meta.audit.length > 200) meta.audit.splice(0, meta.audit.length - 200);
   store.save('meta', meta);
 }
-function banView(b) { return { id: b.id, type: b.type, value: b.type === 'user' ? '' : b.value, name: b.name, reason: b.reason, at: b.at, until: b.until || null }; }
+function banView(b) { return { id: b.id, type: b.type, group: b.group || null, value: b.type === 'ip' ? b.value : '', name: b.name, reason: b.reason, at: b.at, until: b.until || null }; }
 function adminOverview() {
   const groups = new Map();
   for (const r of reports.values()) {
@@ -1525,7 +1613,7 @@ function kickUser(userId) {
   const p = players.get(userId);
   if (!p) return;
   if (p.game && !p.game.over) endGame(p.game, 1 - p.idx, 'banned', { void: true });
-  if (p.ws) { const bb = userBanned(userId) || {}; send(p.ws, { type: 'banned', reason: bb.reason || '', until: bb.until || null }); try { p.ws.close(4003, 'banned'); } catch {} }
+  if (p.ws) { const bb = userBanned(userId) || deviceBanned(p.dids || [], p.dfp, p.ip) || ipBanned(p.ip) || {}; send(p.ws, { type: 'banned', reason: bb.reason || '', until: bb.until || null }); try { p.ws.close(4003, 'banned'); } catch {} }
 }
 app.get('/api/admin/overview', (req, res) => { if (adminAuth(req, res)) res.json(adminOverview()); });
 app.get('/api/admin/user', (req, res) => {
@@ -1558,7 +1646,17 @@ app.post('/api/admin/ban', (req, res) => {
     if (req.role !== 'owner') hrs = Math.min(hrs, 720);
     ban = { id: crypto.randomUUID(), type: 'ip', value: ip, name: ip, reason: why, at: Date.now(), until: Date.now() + hrs * 3600e3 };
   } else return res.status(400).json({ error: 'Zły typ blokady.' });
-  indexBan(ban); store.save('bans', ban);
+  const scope = ['account', 'device', 'full'].includes(req.body.scope) ? req.body.scope : 'account', extra = [];
+  if (ban.type === 'user') ban.group = ban.id;
+  if (ban.type === 'user' && scope !== 'account') {
+    const tu = users.get(ban.value);
+    if (tu && ((tu.devs || []).length || (tu.fps || []).length)) {
+      extra.push({ id: crypto.randomUUID(), type: 'device', value: (tu.devs || [])[0] || (tu.fps || [])[0], name: tu.name, reason: ban.reason, at: ban.at, until: ban.until, group: ban.group,
+                   devs: (tu.devs || []).slice(), fps: (tu.fps || []).slice(), ips: (tu.ips || []).map(x => x.ip) });
+    }
+    if (scope === 'full' && tu && tu.lastIp && !ipBanned(tu.lastIp)) extra.push({ id: crypto.randomUUID(), type: 'ip', value: tu.lastIp, name: tu.lastIp, reason: ban.reason, at: ban.at, until: ban.until || Date.now() + 720 * 3600e3, group: ban.group });
+  }
+  for (const b of [ban, ...extra]) { indexBan(b); store.save('bans', b); }
   audit(req, 'ban', ban.type + ' ' + ban.name + ' ' + (ban.until ? 'do ' + new Date(ban.until).toISOString().slice(0, 16) : 'na stałe') + ' – ' + ban.reason);
   if (ban.type === 'user') {
     for (const r of reports.values()) if (r.target.id === ban.value && r.status === 'open') { r.status = 'actioned'; store.save('reports', r); }
@@ -1566,6 +1664,7 @@ app.post('/api/admin/ban', (req, res) => {
   } else {
     for (const p of [...players.values()]) if (p.ip === ban.value) kickUser(p.user.id);
   }
+  for (const b of extra) for (const p of [...players.values()]) if (p.ws && (b.type === 'ip' ? p.ip === b.value : deviceBanned(p.dids || [], p.dfp, p.ip))) kickUser(p.user.id);
   res.json(adminOverview());
 });
 app.get('/api/admin/whoami', (req, res) => { if (adminAuth(req, res)) res.json({ role: req.role }); });
@@ -1611,7 +1710,7 @@ app.post('/api/admin/unban', (req, res) => {
   if (!adminAuth(req, res)) return;
   audit(req, 'unban', String((req.body || {}).id || ''));
   const b = banById.get(String((req.body || {}).id || ''));
-  if (b) { unindexBan(b); store.remove('bans', b); }
+  if (b) for (const x of [...banById.values()]) if (x === b || (b.group && x.group === b.group)) { unindexBan(x); store.remove('bans', x); }
   res.json(adminOverview());
 });
 app.post('/api/admin/dismiss', (req, res) => {

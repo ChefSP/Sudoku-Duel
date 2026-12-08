@@ -731,9 +731,33 @@ addEventListener('popstate', route);
 $('mBack').onclick = () => nav('/');
 
 // ---------- połączenie ----------
+
+// ---------- identyfikator urządzenia (do blokad) ----------
+const DEVID = (() => {
+  try {
+    let d = localStorage.getItem('sd_dev');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(d || '')){
+      const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+      const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); d = h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+      localStorage.setItem('sd_dev', d);
+    }
+    return d;
+  } catch { return ''; }
+})();
+const FPRINT = (() => {
+  try {
+    const c = document.createElement('canvas'); c.width = 200; c.height = 40; const x = c.getContext('2d');
+    x.textBaseline = 'top'; x.font = '16px Arial'; x.fillStyle = '#f60'; x.fillRect(10, 5, 80, 20); x.fillStyle = '#069'; x.fillText('SudokuDuel ♟ 🙂', 12, 8);
+    const src = [navigator.userAgent, navigator.language, navigator.platform, screen.width + 'x' + screen.height + 'x' + screen.colorDepth, Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.hardwareConcurrency, navigator.deviceMemory, c.toDataURL()].join('|');
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57, h3 = 0x9e3779b9, h4 = 0x85ebca6b;
+    for (let i = 0; i < src.length; i++){ const k = src.charCodeAt(i); h1 = Math.imul(h1 ^ k, 2654435761); h2 = Math.imul(h2 ^ k, 1597334677); h3 = Math.imul(h3 ^ k, 2246822519); h4 = Math.imul(h4 ^ k, 3266489917); }
+    return [h1, h2, h3, h4].map(n => (n >>> 0).toString(16).padStart(8, '0')).join('');
+  } catch { return ''; }
+})();
+
 function connect(){
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { banner(''); ws.send(JSON.stringify({ type:'hello', token: store.get('token') })); };
+  ws.onopen = () => { banner(''); ws.send(JSON.stringify({ type:'hello', token: store.get('token'), dev: DEVID, fp: FPRINT })); };
   ws.onmessage = e => onMsg(JSON.parse(e.data));
   ws.onclose = () => {
     if (replaced) return;
@@ -750,7 +774,7 @@ function onMsg(m){
     if (pendingRoom){ tx({ type:'join', code: pendingRoom }); pendingRoom = null; history.replaceState(null, '', location.pathname); }
   }
   else if (m.type === 'me'){ me = m.user; renderMe(); }
-  else if (m.type === 'online') $('online').textContent = '🟢 online: 1' + m.n;
+  else if (m.type === 'online') $('online').textContent = '🟢 online: ' + m.n;
   else if (m.type === 'queued'){
     $('searchTitle').textContent = 'Szukam przeciwnika…';
     $('searchSub').textContent = DIFFS[m.diff].label + (m.mode && m.mode !== 'classic' ? ' · ' + modeTxt(m.mode, m.secs) : m.ranked ? ' · rankingowa' : ' · towarzyska');
@@ -948,7 +972,7 @@ function renderTurnstile(){
 async function authCall(url, body){
   $('aErr').textContent = '';
   try {
-    const r = await fetch(url, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(Object.assign({ token: store.get('token') }, body)) });
+    const r = await fetch(url, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(Object.assign({ token: store.get('token'), dev: DEVID, fp: FPRINT }, body)) });
     const d = await r.json();
     if (!r.ok){ $('aErr').textContent = d.error || 'Błąd.'; if (authMode === 'reg') renderTurnstile(); return; }
     store.set('token', d.token); $('aPass').value = ''; ws.close();   // połączy się ponownie już jako konto

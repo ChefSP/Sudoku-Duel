@@ -24,7 +24,7 @@ async function load(){
   }
   const w = await api('whoami').catch(() => ({})); role = w.role || 'admin';
   if (window.PANEL === 'owner' && role !== 'owner'){ $('panel').classList.add('hidden'); $('login').classList.remove('hidden'); $('lerr').textContent = 'To nie jest hasło właściciela.'; return false; }
-  $('login').classList.add('hidden'); $('panel').classList.remove('hidden'); render(); if (role === 'owner' && window.PANEL === 'owner') initOwner(); loadStats(); loadFeedback(); loadClubs(); return true;
+  $('login').classList.add('hidden'); $('panel').classList.remove('hidden'); render(); if (role === 'owner' && window.PANEL === 'owner') initOwner(); loadStats(); loadFeedback(); loadClubs(); loadAcc(); return true;
 }
 function render(){
   $('status').textContent = 'Zgłoszeń do przejrzenia: ' + data.reports.length + ' · blokad: ' + data.bans.length;
@@ -49,7 +49,7 @@ function render(){
   });
   $('bans').innerHTML = data.bans.length
     ? '<tr><th>Co</th><th>Powód</th><th>Od</th><th>Do</th><th></th></tr>' + data.bans.map(b =>
-        '<tr><td>' + (b.type === 'ip' ? '🌐 ' : '👤 ') + esc(b.name) + '</td><td>' + esc(b.reason) + '</td><td>' + fmtT(b.at) + '</td><td>' + (b.until ? fmtT(b.until) : 'bezterminowo')
+        '<tr><td>' + (b.type === 'ip' ? '🌐 ' : b.type === 'device' ? '📱 ' : '👤 ') + esc(b.name) + '</td><td>' + esc(b.reason) + '</td><td>' + fmtT(b.at) + '</td><td>' + (b.until ? fmtT(b.until) : 'bezterminowo')
         + '</td><td><button class="sec" data-id="' + esc(b.id) + '">Odblokuj</button></td></tr>').join('')
     : '<tr><td class="muted">Brak blokad.</td></tr>';
   $('bans').querySelectorAll('button[data-id]').forEach(b => b.onclick = () => { if (confirm('Odblokować?')) act('unban', { id: b.dataset.id }); });
@@ -64,9 +64,11 @@ function modal(html){
 function ban(body, label){
   const m = modal('<b>Blokada: ' + esc(label) + '</b><input type="text" id="bReason" placeholder="Powód (widzi go gracz)" value="' + (body.type === 'ip' ? 'Naruszenie regulaminu' : 'Oszustwo / naruszenie regulaminu') + '" style="margin-top:8px">'
     + '<select id="bHours"><option value="1">1 godzina</option><option value="24">24 godziny</option><option value="72">3 dni</option><option value="168" selected>7 dni</option><option value="720">30 dni</option>' + (body.type === 'ip' ? '' : '<option value="0">Na stałe</option>') + '</select>'
+    + (body.type === 'user' ? '<select id="bScope"><option value="device" selected>Konto + urządzenie (zalecane)</option><option value="full">Konto + urządzenie + adres IP</option><option value="account">Tylko konto</option></select>'
+      + '<div class="muted" style="margin-top:6px">Blokada urządzenia obejmuje też nowe konta i gości na tym telefonie lub komputerze. Wszystkie konta z tego urządzenia zostaną zablokowane.</div>' : '')
     + '<div class="row"><button class="red" id="bOk">Zablokuj</button><button class="sec" id="bNo">Anuluj</button></div>');
   m.querySelector('#bNo').onclick = () => m.remove();
-  m.querySelector('#bOk').onclick = () => { const reason = m.querySelector('#bReason').value, hours = +m.querySelector('#bHours').value; m.remove(); act('ban', Object.assign({ reason, hours }, body)); };
+  m.querySelector('#bOk').onclick = () => { const reason = m.querySelector('#bReason').value, hours = +m.querySelector('#bHours').value, sc = m.querySelector('#bScope'); m.remove(); act('ban', Object.assign({ reason, hours, scope: sc ? sc.value : undefined }, body)).then(() => { if (typeof loadAcc === 'function') loadAcc(); }); };
 }
 function warn(u){
   const m = modal('<b>Ostrzeżenie dla ' + esc(u.name) + '</b><textarea id="wTxt" rows="3" maxlength="300" placeholder="Treść – gracz zobaczy ją w oknie i musi kliknąć „Rozumiem”"></textarea>'
@@ -104,6 +106,36 @@ async function loadFeedback(){
     $('fbList').appendChild(el);
   });
 }
+
+// ---------- lista kont ----------
+let accPage = 0, accQ = '', accGuests = true;
+async function loadAcc(){
+  let d; try { d = await api('players?q=' + encodeURIComponent(accQ) + '&page=' + accPage + '&guests=' + (accGuests ? 1 : 0)); } catch (e) { $('accList').textContent = e.message; return; }
+  const pages = Math.max(1, Math.ceil(d.total / d.per));
+  $('accList').innerHTML = '<div class="muted" style="margin-bottom:6px">Konta: ' + d.total + ' · strona ' + (d.page + 1) + ' z ' + pages + '</div>'
+    + '<table><tr><th>Gracz</th><th>Ostatnie IP</th><th>Ostatnio</th></tr>' + d.rows.map(r => '<tr data-id="' + r.id + '" style="cursor:pointer"><td>' + (r.online ? '<span style="color:#81b64c">●</span> ' : '') + esc(r.name) + (r.guest ? ' <span class="tag">gość</span>' : '') + (r.banned ? ' <span class="tag red">ban</span>' : '') + (r.supporter ? ' 💖' : '') + '</td><td>' + esc(r.ip || '–') + '</td><td>' + fmtT(r.lastSeen) + '</td></tr>').join('') + '</table>'
+    + '<div class="row"><button class="sec" id="accPrev"' + (d.page ? '' : ' disabled') + '>← Poprzednia</button><button class="sec" id="accNext"' + (d.page + 1 < pages ? '' : ' disabled') + '>Następna →</button></div>';
+  $('accPrev').onclick = () => { accPage--; loadAcc(); }; $('accNext').onclick = () => { accPage++; loadAcc(); };
+  $('accList').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => accDetail(tr.dataset.id));
+}
+async function accDetail(id){
+  let u; try { u = await api('player_detail?id=' + encodeURIComponent(id)); } catch (e) { alert(e.message); return; }
+  const lk = (title, a) => a.length ? '<div style="margin-top:8px"><b>' + title + '</b>' + a.map(x => '<div class="rep"><span style="cursor:pointer;text-decoration:underline" data-go="' + x.id + '">' + esc(x.name) + '</span>' + (x.guest ? ' <span class="tag">gość</span>' : '') + (x.banned ? ' <span class="tag red">ban</span>' : '') + ' · ' + fmtT(x.lastSeen) + '</div>').join('') + '</div>' : '';
+  const m = modal('<b>' + esc(u.name) + '</b> ' + (u.guest ? '<span class="tag">gość</span>' : '') + (u.banned ? '<span class="tag red">konto zablokowane</span>' : '') + (u.deviceBanned ? '<span class="tag red">urządzenie zablokowane</span>' : '')
+    + '<div class="muted">Założone: ' + fmtT(u.createdAt) + ' · ostatnio: ' + fmtT(u.lastSeen) + ' · urządzenia: ' + u.devCount + '</div>'
+    + '<div style="margin-top:8px"><b>Adresy IP</b>' + (u.ips.length ? u.ips.map(x => '<div class="rep">' + esc(x.ip) + ' · ' + fmtT(x.at) + ' <button class="sec small" data-ip="' + esc(x.ip) + '" style="margin:0;padding:2px 8px">Zablokuj IP</button></div>').join('') : '<div class="muted">brak danych</div>') + '</div>'
+    + lk('Inne konta z tego samego urządzenia', u.linked.byDev) + lk('Inne konta z tego samego IP (może to być to samo Wi‑Fi)', u.linked.byIp)
+    + '<div class="row">' + (u.banned ? '' : '<button class="red" id="aBan">🚫 Zablokuj</button>') + '<button class="sec" id="aWarn">⚠ Ostrzeż</button><button class="sec" id="aClose">Zamknij</button></div>');
+  m.querySelector('#aClose').onclick = () => m.remove();
+  const bb = m.querySelector('#aBan'); if (bb) bb.onclick = () => { m.remove(); ban({ type: 'user', userId: u.id }, u.name); };
+  m.querySelector('#aWarn').onclick = () => { m.remove(); warn(u); };
+  m.querySelectorAll('[data-ip]').forEach(b => b.onclick = () => { m.remove(); ban({ type: 'ip', ip: b.dataset.ip }, b.dataset.ip); });
+  m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { m.remove(); accDetail(b.dataset.go); });
+}
+let accT = 0;
+$('accQ').oninput = () => { clearTimeout(accT); accT = setTimeout(() => { accQ = $('accQ').value.trim(); accPage = 0; loadAcc(); }, 300); };
+$('accG').onchange = () => { accGuests = $('accG').checked; accPage = 0; loadAcc(); };
+
 async function loadClubs(){
   let list; try { list = await api('clubs'); } catch (e) { $('clubList').textContent = e.message; return; }
   $('clubList').innerHTML = list.length ? '' : '<div class="card muted">Brak klubów.</div>';

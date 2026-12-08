@@ -83,7 +83,15 @@ Admin (`/admin.html`) ma: zgłoszenia i bany czasowe (maks. 30 dni), ostrzeżeni
 4. Na górze panelu: **statystyki** (online, mecze, konta, aktywni 24 h/7 dni), **ogłoszenie dla graczy** (pasek na górze gry na 15 min – 24 h) oraz **pomysły i błędy od graczy** (zgłoszenia z zakładki „💡 Pomysł / błąd", ze zrzutem ekranu lub wideo do 30 s / 10 MB; przyciski Załatwione / Usuń). Załączniki trzymane są w Postgresie (tabela `media`) lub w folderze `media` obok `data.json`; łącznie do ok. 150 MB, starsze znikają. Zgłoszenia kasują się po 45 dniach (załatwione po 7).
 5. Sekcja "Sprawdź gracza" pokazuje dane po nicku i pozwala zablokować lub ostrzec go ręcznie oraz wyzerować licznik unieważnionych meczów. Lista blokad ma przycisk **Odblokuj**.
 
-Zgłoszenia starsze niż 60 dni (odrzucone: 7 dni) i wygasłe blokady IP kasują się same. Adresy IP są przechowywane tylko w zgłoszeniach i blokadach.
+### Blokada urządzenia i lista kont (v13)
+
+- Przy blokadzie konta wybierasz zakres: **tylko konto**, **konto + urządzenie (zalecane)** lub **konto + urządzenie + adres IP**.
+- Urządzenie jest rozpoznawane po ciasteczku `sd_dev` nadanym przez serwer, kopii identyfikatora w pamięci przeglądarki oraz (słabiej) odcisku przeglądarki razem ze znanym adresem IP. Zablokowane urządzenie nie wejdzie jako gość ani nie założy nowego konta, a wszystkie konta z niego są zablokowane. „Odblokuj” zdejmuje całą grupę naraz.
+- Sekcja **👥 Konta i adresy IP** (admin i właściciel) to lista wszystkich kont i gości z ostatnim IP. Szukasz po nicku lub początku IP (np. `85.12.`). Po kliknięciu: historia IP, inne konta z tego samego urządzenia lub IP i przyciski blokady. Dzięki temu zablokujesz kogoś, kogo nikt nie zgłosił.
+- To nie jest szczelne: nowy telefon albo pełne wyczyszczenie danych strony obchodzi blokadę (Discord ma ten sam problem). Blokada IP bywa szkodliwa dla niewinnych (wspólne Wi‑Fi).
+- Dane urządzeń i IP to dane osobowe: opisz je w polityce prywatności.
+
+Zgłoszenia starsze niż 60 dni (odrzucone: 7 dni) i wygasłe blokady IP kasują się same. Adresy IP są przechowywane w zgłoszeniach, blokadach i przy kontach (ostatnie 10).
 
 ## Uruchomienie lokalnie
 
