@@ -18,6 +18,9 @@
 :root[data-theme=light]{--bg:#f2f0ec;--panel:#fff;--panel2:#ebe8e2;--text:#1f1d1a;--muted:#6b6862;--line:#d4d0c8;--gold:#b7791f}
 :root[data-board=wood]{--b-frame:#6b4423;--b-cell:#ecd3a5;--b-given:#2b1a0a;--b-user:#8b2e0f;--b-row:#e0c28c;--b-sel:#cfa15b;--b-same:#d9b574;--b-bad:#e9907a;--b-thin:#bfa070;--b-thick:#5a3a1a;--b-note:#6b5230;--b-notesel:#f3d98a;--b-done:#b5d981}
 :root[data-board=neon]{--b-frame:#ff2bd6;--b-cell:#0c1022;--b-given:#e8f1ff;--b-user:#19e6ff;--b-row:#141b36;--b-sel:#26356b;--b-same:#2f4380;--b-bad:#6b1236;--b-thin:#232c52;--b-thick:#ff2bd6;--b-note:#8fb3ff;--b-notesel:#3b2a6b;--b-done:#1f7a4d;--b-glow:0 0 8px currentColor}
+:root[data-board=royal]{--b-frame:#7a5a10;--b-cell:#f6ecc9;--b-given:#2a1d05;--b-user:#7c2d12;--b-row:#ecdca2;--b-sel:#dcc26b;--b-same:#e3cf85;--b-bad:#f0a08a;--b-thin:#c9b36d;--b-thick:#7a5a10;--b-note:#6b5520;--b-notesel:#f7e08a;--b-done:#b9dc8a}
+:root[data-board=galaxy]{--b-frame:#6d4aff;--b-cell:#0b0820;--b-given:#e6e0ff;--b-user:#ffd166;--b-row:#15103a;--b-sel:#2c2470;--b-same:#3a2f8a;--b-bad:#6b1236;--b-thin:#241c5a;--b-thick:#6d4aff;--b-note:#a99cff;--b-notesel:#40308a;--b-done:#1f7a4d;--b-glow:0 0 8px currentColor}
+:root[data-board=sakura]{--b-frame:#c2577a;--b-cell:#fff1f4;--b-given:#4a1428;--b-user:#be185d;--b-row:#fde1e8;--b-sel:#f7b6c8;--b-same:#f3a0b8;--b-bad:#f5b5b5;--b-thin:#e5b3c1;--b-thick:#c2577a;--b-note:#8a3a55;--b-notesel:#fde68a;--b-done:#b5e3c0}
 :root[data-board=ocean]{--b-frame:#1d4e6b;--b-cell:#eef7fc;--b-given:#0b2540;--b-user:#0369a1;--b-row:#d9ecf7;--b-sel:#a9d3ec;--b-same:#92c3e3;--b-bad:#f5b5b5;--b-thin:#a8c6d8;--b-thick:#1d4e6b;--b-note:#3b5d73;--b-notesel:#f7e7a1;--b-done:#9be2c0}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center}
@@ -104,6 +107,14 @@ tr:nth-child(even) td{background:rgba(127,127,127,.08)}
 .prog.opp div{background:var(--red)}
 #timer{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;min-width:90px;text-align:center}
 #oppnote{color:var(--gold);font-size:13px;min-height:18px;margin-bottom:4px}
+.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;line-height:1;padding:.1em}
+.fr-silver{box-shadow:0 0 0 .05em #c0c7d0}.fr-gold{box-shadow:0 0 0 .05em #f0b429,0 0 .25em #f0b429}
+.fr-diamond{box-shadow:0 0 0 .05em #5ad1ff,0 0 .35em #5ad1ff;background:rgba(90,209,255,.12)}
+.fr-flame{box-shadow:0 0 0 .05em #ff7a1a,0 0 .3em #ff4d00}.fr-collector{box-shadow:0 0 0 .05em #a78bfa,0 0 .25em #a78bfa}
+.fr-ambassador{box-shadow:0 0 0 .05em #34d399,0 0 .25em #34d399}.fr-champion{box-shadow:0 0 0 .06em #ffd700,0 0 .4em #ffd700;background:rgba(255,215,0,.15)}
+.fr-supporter{box-shadow:0 0 0 .05em #ff5fa2,0 0 .3em #ff5fa2}
+.frp{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.frp button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;padding:6px 8px;min-width:64px}
+.frp button .av{font-size:26px}.frp button.lock{opacity:.5}.frp button.on{outline:2px solid var(--green)}
 #live .lg{display:flex;align-items:center;gap:10px;background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0}
 #live .lg .cm{flex:1;min-width:0}
 .wcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
@@ -434,6 +445,8 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
     <div class="card"><b>Historia meczów</b> <span class="sub" style="font-size:12px">(ostatnie 50)</span>
       <div style="overflow-x:auto;margin-top:6px"><table id="hist"></table></div></div>
     <div class="card hidden" id="pBadgesCard"><b>🏅 Odznaki sezonowe</b><div id="pBadges" style="margin-top:8px;font-size:14px"></div></div>
+    <div class="card" id="pPush"><b>🔔 Powiadomienia</b>
+      <div class="info" id="pPushTxt" style="margin:6px 0"></div><div class="row"><button class="sec small" id="pPushBtn"></button></div></div>
     <div class="card" id="pInv"><b>🎁 Zaproś znajomych</b>
       <div class="info" id="pInvTxt" style="margin:6px 0"></div>
       <div class="row"><button class="sec small" id="pInvCopy">📋 Kopiuj link</button><button class="sec small hidden" id="pInvShare">📤 Udostępnij</button></div></div>
@@ -460,6 +473,7 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
 <div id="editBox" class="modal hidden"><div class="card" style="max-width:420px;max-height:90vh;overflow:auto">
   <b>✏️ Edytuj profil</b>
   <div class="info">Awatar</div><div class="avs" id="edAv"></div>
+  <div class="info" style="margin-top:10px">Ramka awatara (odblokowujesz ją w grze)</div><div class="frp" id="edFr"></div>
   <div class="info" style="margin-top:10px">Opis (do 120 znaków, bez linków i numerów)</div>
   <textarea id="edBio" maxlength="120" rows="2" style="width:100%;box-sizing:border-box"></textarea>
   <div class="info" style="margin-top:10px">Wizytówka: wybierz do 3 zdobytych osiągnięć</div><div class="achg" id="edShow"></div>
@@ -553,12 +567,15 @@ const store = mkStore('localStorage'), sess = mkStore('sessionStorage');
 const reducedMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 let settings = Object.assign({ theme: 'auto', board: 'paper', sound: true, anim: !reducedMotion, preview: true, emotes: true },
   (() => { try { return JSON.parse(store.get('settings') || '{}'); } catch { return {}; } })());
+let FRAMES = [], BOARDS = [];
+const avh = (a, f) => f ? '<span class="av fr-' + esc(f) + '">' + esc(a) + '</span>' : esc(a);
 function saveSettings(){ store.set('settings', JSON.stringify(settings)); }
 function applyTheme(){
   const lightPref = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
   const dark = settings.theme === 'auto' ? !lightPref : settings.theme === 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.documentElement.dataset.board = settings.board;
+  const bd = settings.board, okB = ['paper','wood','neon','ocean'].includes(bd) || (window.cosB || []).includes(bd);
+  document.documentElement.dataset.board = okB ? bd : 'paper';
   $('themeColor').content = dark ? '#161512' : '#f2f0ec';
 }
 try { matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme); } catch {}
@@ -795,6 +812,30 @@ function connect(){
 }
 function tx(o){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
+const b64uToU8 = t => { const p = (t + '='.repeat((4 - t.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'), r = atob(p); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function renderPush(){
+  const txt = $('pPushTxt'), btn = $('pPushBtn');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)){ txt.textContent = 'Ta przeglądarka nie obsługuje powiadomień. Na iPhonie dodaj grę do ekranu głównego (Udostępnij → Do ekranu początkowego), wtedy zadziała.'; btn.classList.add('hidden'); return; }
+  btn.classList.remove('hidden');
+  let reg, sub; try { reg = await navigator.serviceWorker.ready; sub = await reg.pushManager.getSubscription(); } catch { txt.textContent = 'Powiadomienia są niedostępne.'; btn.classList.add('hidden'); return; }
+  const on = !!sub && (prof.push || 0) > 0 && Notification.permission === 'granted';
+  txt.textContent = Notification.permission === 'denied' ? 'Powiadomienia są zablokowane w ustawieniach przeglądarki dla tej strony.' : on ? 'Włączone. Dostaniesz powiadomienie o zaproszeniu do znajomych i wojnie klubów, gdy nie masz otwartej gry.' : 'Dostawaj powiadomienia o zaproszeniach do znajomych i wojnach klubów, gdy nie masz otwartej gry.';
+  btn.textContent = on ? '🔕 Wyłącz' : '🔔 Włącz'; btn.disabled = Notification.permission === 'denied';
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      if (on){ await fetch('/api/push/unsubscribe', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ token: store.get('token') }) }); if (sub) await sub.unsubscribe(); prof.push = 0; }
+      else {
+        if (await Notification.requestPermission() !== 'granted') throw new Error('Nie zgodzono się na powiadomienia.');
+        const k = (await (await fetch('/api/push/key')).json()).key;
+        const ns = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToU8(k) });
+        const r = await fetch('/api/push/subscribe', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ token: store.get('token'), endpoint: ns.endpoint }) });
+        const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Błąd'); prof.push = d.count; toast('Powiadomienia włączone 🔔');
+      }
+    } catch (e) { toast(e.message || 'Nie udało się.'); }
+    renderPush();
+  };
+}
 let wSnap = null;
 function renderWatch(){
   const d = wSnap; if (!d) return;
@@ -823,7 +864,7 @@ function onMsg(m){
   if (m.type === 'sresult'){ if (!wSnap) return; const n = wSnap.names; $('wRes').textContent = m.void ? 'Mecz unieważniony.' : m.tie ? 'Remis!' : '🏁 Wygrywa ' + n[m.winner].name + (m.reason === 'resign' ? ' (poddanie)' : m.reason === 'disconnect' ? ' (rozłączenie)' : ''); wSnap = null; return; }
   if (m.type === 'specerr'){ toast(m.error); if (!$('live').classList.contains('hidden')) tx({ type:'live' }); return; }
   if (m.type === 'hello'){
-    store.set('token', m.token); me = m.user; renderMe(); loadLb();
+    store.set('token', m.token); me = m.user; window.cosB = me.cosB || []; applyTheme(); renderMe(); loadLb();
     if (!routed){ routed = true; route(); }
     if (pendingRoom){ tx({ type:'join', code: pendingRoom }); pendingRoom = null; history.replaceState(null, '', location.pathname); }
   }
@@ -981,7 +1022,7 @@ async function loadLb(){
     const bd = b => b ? b.map((n, k) => n ? '<span class="bdg">' + MEDAL[k] + (n > 1 ? '×' + n : '') + '</span>' : '').join('') : '';
     $('lb').innerHTML = d.length
       ? '<tr><th>#</th><th>Gracz</th><th>Elo</th><th>W/L</th></tr>' + d.map((u,i) =>
-          `<tr><td>${i+1}</td><td>${rankOf(u.elo).icon} ${esc(u.avatar || '')} <span class="pl" data-n="${esc(u.name)}">${esc(u.name)}</span>${u.sup ? ' 💖' : ''}${u.tag ? ' <span class="tg">[' + esc(u.tag) + ']</span>' : ''} ${bd(u.badges)}</td><td>${u.elo}</td><td>${u.wins}/${u.losses}</td></tr>`).join('')
+          `<tr><td>${i+1}</td><td>${rankOf(u.elo).icon} ${avh(u.avatar || '', u.frame)} <span class="pl" data-n="${esc(u.name)}">${esc(u.name)}</span>${u.sup ? ' 💖' : ''}${u.tag ? ' <span class="tg">[' + esc(u.tag) + ']</span>' : ''} ${bd(u.badges)}</td><td>${u.elo}</td><td>${u.wins}/${u.losses}</td></tr>`).join('')
       : '<tr><td class="sub">Nikt jeszcze nie zagrał w tym sezonie rankingowo. Bądź pierwszy!</td></tr>';
     $('lb').querySelectorAll('.pl').forEach(x => x.onclick = () => openPlayer(x.dataset.n));
   } catch {}
@@ -1723,16 +1764,19 @@ function showEmote(m){
   });
 })();
 function renderSettings(){
-  const seg = (id, opts, key) => {
+  const seg = (id, opts, key, locks) => {
     const el = $(id); el.innerHTML = '';
     opts.forEach(([v, l]) => {
       const b = document.createElement('button'); b.textContent = l; b.className = settings[key] === v ? 'on' : '';
-      b.onclick = () => { settings[key] = v; saveSettings(); applyTheme(); renderSettings(); };
+      b.onclick = () => { if (locks && locks[v]) return toast('🔒 ' + locks[v]); settings[key] = v; saveSettings(); applyTheme(); renderSettings(); };
       el.appendChild(b);
     });
   };
   seg('sTheme', [['auto','Auto'],['dark','Ciemny'],['light','Jasny']], 'theme');
-  seg('sBoard', [['paper','📄 Papier'],['wood','🪵 Drewno'],['neon','💜 Neon'],['ocean','🌊 Ocean']], 'board');
+  const ownedB = (me && me.cosB) || [], bl = {}, EM = { royal: '👑', galaxy: '🌌', sakura: '🌸' };
+  const bo = [['paper','📄 Papier'],['wood','🪵 Drewno'],['neon','💜 Neon'],['ocean','🌊 Ocean']];
+  BOARDS.forEach(b => { const ok = ownedB.includes(b.id); bo.push([b.id, (ok ? '' : '🔒 ') + (EM[b.id] || '') + ' ' + b.name]); if (!ok) bl[b.id] = b.desc; });
+  seg('sBoard', bo, 'board', bl);
   $('sSound').textContent = (settings.sound ? '🔊' : '🔇') + ' Dźwięk: ' + (settings.sound ? 'wł.' : 'wył.');
   $('sAnim').textContent = '✨ Animacje: ' + (settings.anim ? 'wł.' : 'wył.');
   $('sPreview').textContent = '👁 Podgląd rywala: ' + (settings.preview ? 'wł.' : 'wył.');
@@ -1785,7 +1829,7 @@ function achGrid(el, owned, opt = {}){
 function renderProfHead(){
   const pr = prof.profile || { bio:'', avatar:'🙂', showcase:[] }, owned = prof.ach || {};
   const sc = (pr.showcase || []).map(id => achOf(id)).filter(Boolean).map(a => '<span title="' + esc(a.name) + '" style="font-size:22px;margin-right:4px">' + a.icon + '</span>').join('');
-  $('pHead').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + esc(pr.avatar) + '</div><div style="flex:1;min-width:0"><b style="font-size:18px">' + esc(prof.name) + '</b>' + (me && me.sup ? ' 💖' : '') + ' ' + sc
+  $('pHead').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + avh(pr.avatar, ((prof.cos || {}).frames || []).includes(pr.frame) ? pr.frame : '') + '</div><div style="flex:1;min-width:0"><b style="font-size:18px">' + esc(prof.name) + '</b>' + (me && me.sup ? ' 💖' : '') + ' ' + sc
     + '<div class="info" style="font-size:14px">' + (pr.bio ? esc(pr.bio) : 'Brak opisu – dodaj coś o sobie.') + '</div>'
     + '<div class="info">🔥 Seria Zagadki dnia: <b>' + (prof.streak || 0) + '</b> (rekord ' + (prof.bestStreak || 0) + ')</div></div></div><button class="sec small" id="pEdit">✏️ Edytuj profil</button>';
   $('pEdit').onclick = openEdit;
@@ -1793,6 +1837,7 @@ function renderProfHead(){
   achGrid($('pAch'), owned);
   const iv = prof.invite || { sent: 0, ok: 0, need: 3 }, link = location.origin + '/?ref=' + encodeURIComponent(prof.name);
   $('pInvTxt').innerHTML = 'Wyślij link znajomemu. Gdy założy konto i rozegra ' + iv.need + ' mecze, dostajesz osiągnięcia (🤝 1, 📣 3, 🎖️ 10 zaproszonych). Zaproszeni: <b>' + iv.sent + '</b> · z nagrodą: <b>' + iv.ok + '</b>.';
+  renderPush();
   $('pInvCopy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link skopiowany!'); } catch { prompt('Skopiuj link:', link); } };
   if (navigator.share){ $('pInvShare').classList.remove('hidden'); $('pInvShare').onclick = () => navigator.share({ title: 'Sudoku Duel', text: 'Zagraj ze mną w Sudoku Duel – pojedynki sudoku na czas!', url: link }).catch(() => {}); }
   $('pDel').onclick = async () => {
@@ -1805,17 +1850,22 @@ function renderProfHead(){
     } catch (e) { toast(e.message); }
   };
 }
-let edAv = '🙂', edShow = [];
+let edAv = '🙂', edShow = [], edFrame = '';
 function openEdit(){
   const pr = prof.profile || {}, owned = prof.ach || {}; edAv = pr.avatar || '🙂'; edShow = (pr.showcase || []).slice(); $('edBio').value = pr.bio || ''; $('edMsg').textContent = '';
   const drawAv = () => { $('edAv').innerHTML = ''; AVATARS.forEach(a => { const b = document.createElement('button'); b.textContent = a; b.className = a === edAv ? 'on' : ''; b.onclick = () => { edAv = a; drawAv(); }; $('edAv').appendChild(b); }); };
   const drawSh = () => achGrid($('edShow'), owned, { picked: edShow, click: a => { if (!owned[a.id]) return; edShow = edShow.includes(a.id) ? edShow.filter(x => x !== a.id) : edShow.concat(a.id).slice(-3); drawSh(); } });
-  drawAv(); drawSh(); $('editBox').classList.remove('hidden');
+  edFrame = ((prof.cos || {}).frames || []).includes(pr.frame) ? pr.frame : '';
+  const drawFr = () => { const box = $('edFr'); box.innerHTML = ''; const un = (prof.cos || {}).frames || [];
+    [{ id: '', name: 'Brak' }].concat(FRAMES).forEach(f => { const ok = !f.id || un.includes(f.id), b = document.createElement('button'); b.className = (ok ? '' : 'lock ') + (edFrame === f.id ? 'on' : '');
+      b.innerHTML = avh(edAv, f.id) + '<span>' + (ok ? '' : '🔒 ') + esc(f.name) + '</span>'; b.title = f.desc || '';
+      b.onclick = () => { if (!ok) { $('edMsg').textContent = '🔒 ' + f.desc; return; } edFrame = f.id; $('edMsg').textContent = ''; drawFr(); }; box.appendChild(b); }); };
+  drawAv(); drawFr(); drawSh(); $('editBox').classList.remove('hidden');
 }
 $('edCancel').onclick = () => $('editBox').classList.add('hidden');
 $('edSave').onclick = async () => {
   try {
-    const r = await fetch('/api/me/profile', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ token: store.get('token'), bio: $('edBio').value, avatar: edAv, showcase: edShow }) });
+    const r = await fetch('/api/me/profile', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ token: store.get('token'), bio: $('edBio').value, avatar: edAv, frame: edFrame, showcase: edShow }) });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Błąd');
     prof.profile = d.profile; renderProfHead(); $('editBox').classList.add('hidden'); toast('Profil zapisany ✔'); loadLb();
   } catch (e) { $('edMsg').textContent = e.message; }
@@ -1827,7 +1877,7 @@ async function openPlayer(name){
     if (d.guest){ $('plBody').innerHTML = '<b>' + esc(d.name) + '</b><div class="info">Gość – brak profilu.</div>'; return; }
     const sc = (d.showcase || []).map(id => achOf(id)).filter(Boolean).map(a => '<span title="' + esc(a.name) + '" style="font-size:22px;margin-right:4px">' + a.icon + '</span>').join('');
     const tiles = Object.keys(DIFFS).map(k => { const s = d.stats[k], g = s.wins + s.losses; return '<div class="stat"><div class="info">' + DIFFS[k].label + '</div><b>' + rankOf(s.elo).icon + ' ' + s.elo + '</b><div class="info">' + s.wins + 'W / ' + s.losses + 'P' + (g ? '' : ' (brak gier)') + '</div></div>'; }).join('');
-    $('plBody').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + esc(d.avatar) + '</div><div><b style="font-size:18px">' + esc(d.name) + '</b>' + (d.sup ? ' 💖' : '') + ' ' + sc
+    $('plBody').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + avh(d.avatar, d.frame) + '</div><div><b style="font-size:18px">' + esc(d.name) + '</b>' + (d.sup ? ' 💖' : '') + ' ' + sc
       + '<div class="info" style="font-size:14px">' + (d.bio ? esc(d.bio) : '') + '</div>' + (d.club ? '<div class="info">' + esc(d.club.emoji || '🛡️') + ' ' + esc(d.club.name) + ' <span class="tg">[' + esc(d.club.tag) + ']</span></div>' : '') + '</div></div>'
       + '<div class="info" style="margin-top:8px">🏆 Osiągnięcia: <b>' + d.achCount + '</b> · 🔥 Seria dzienna: <b>' + d.streak + '</b> (rekord ' + d.bestStreak + ')' + (d.medals.some(x => x) ? ' · ' + d.medals.map((n, k) => n ? MEDAL[k] + '×' + n : '').filter(Boolean).join(' ') : '') + '</div>'
       + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">' + tiles + '</div>'
@@ -2035,7 +2085,7 @@ fetch('/api/site').then(r => r.json()).then(d => { site = d; renderSite(); }).ca
 renderTiles(); renderMode(); renderLbSeg();
 fetch('/api/config').then(r => r.json()).then(c => {
   cfg = c; if (Array.isArray(c.ranks) && c.ranks.length) { RANKS = c.ranks; renderMode(); }
-  if (Array.isArray(c.ach)) ACH = c.ach; if (Array.isArray(c.avatars)) AVATARS = c.avatars;
+  if (Array.isArray(c.ach)) ACH = c.ach; if (Array.isArray(c.avatars)) AVATARS = c.avatars; if (Array.isArray(c.frames)) FRAMES = c.frames; if (Array.isArray(c.boards)) BOARDS = c.boards;
   if (c.googleClientId) loadScript('https://accounts.google.com/gsi/client', () => { googleReady = true; });
   if (c.turnstileSiteKey) loadScript('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', () => {});
 }).catch(() => {});

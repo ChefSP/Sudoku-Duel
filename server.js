@@ -1,5 +1,6 @@
 const express = require('express');
 const http = require('http');
+const https = require('https');
 const { WebSocketServer } = require('ws');
 const fs = require('fs');
 const path = require('path');
@@ -386,7 +387,7 @@ function ensureUser(u) {                // uzupełnia dane starszych kont po akt
 }
 function pub(u) {
   const c = clubs.get(u.club);
-  return { name: u.name, guest: isGuest(u), google: !!u.google, sup: !!u.supporter, stats: u.stats, club: c ? { id: c.id, name: c.name, tag: c.tag } : null };
+  return { name: u.name, guest: isGuest(u), google: !!u.google, sup: !!u.supporter, stats: u.stats, club: c ? { id: c.id, name: c.name, tag: c.tag } : null, cosB: unlockedBoards(u) };
 }
 
 // ================= HTTP =================
@@ -496,6 +497,7 @@ setInterval(() => {                                            // sprzątanie: 4
 
 // ================= PANEL WŁAŚCICIELA, ZMIANY, TEKSTY =================
 const DEFAULT_CHANGELOG = [
+  { v: '16.0', date: '2026-12-11', title: 'Ramki, motywy i powiadomienia', items: ['Odblokowywane ramki awatara i nowe motywy planszy (Królewska, Galaktyka, Sakura).', 'Powiadomienia push o zaproszeniach i wojnach klubów (włączysz w profilu).'] },
   { v: '15.0', date: '2026-12-10', title: 'Mecze na żywo i wojny klubów', items: ['Nowy ekran „👁 Na żywo”: oglądaj trwające mecze (widać postęp, bez cyfr).', 'Wojny klubów: wyzwij inny klub na 24–72 h i zbierajcie punkty za mecze.'] },
   { v: '14.0', date: '2026-12-08', title: 'Zaproszenia, regulamin, kopie', items: ['Zaproś znajomych linkiem z profilu i zbieraj osiągnięcia (🤝 📣 🎖️).', 'Regulamin i Polityka prywatności.', 'Możesz sam usunąć swoje konto w profilu.', 'Kopie zapasowe bazy w panelu właściciela.'] },
   { v: '13.0', date: '2026-12-08', title: 'Blokada urządzeń', items: ['Zablokowany gracz nie wejdzie już ponownie z tego samego telefonu lub komputera, także jako gość.', 'Panel admina i właściciela: lista kont z adresami IP oraz wybór zakresu blokady.'] },
@@ -723,7 +725,7 @@ app.get('/api/admin/player_detail', (req, res) => {
 app.get('/api/admin/user_basic', (req, res) => { if (adminAuth(req, res)) res.json({ ok: true }); });
 
 app.get('/api/config', (req, res) => {
-  res.json({ googleClientId: GOOGLE_CLIENT_ID || null, turnstileSiteKey: TURNSTILE_SITE_KEY || null, ranks: RANKS, ach: ACH, avatars: AVATARS,
+  res.json({ googleClientId: GOOGLE_CLIENT_ID || null, turnstileSiteKey: TURNSTILE_SITE_KEY || null, ranks: RANKS, ach: ACH, avatars: AVATARS, frames: FRAMES.map(({ id, name, desc }) => ({ id, name, desc })), boards: BOARDS.map(({ id, name, desc }) => ({ id, name, desc })),
              diffs: Object.fromEntries(Object.entries(DIFFS).map(([k, v]) => [k, { label: v.label, lock: v.lock, blind: !!v.blind }])) });
 });
 
@@ -741,7 +743,7 @@ app.get('/api/leaderboard', (req, res) => {
     .filter(u => !isGuest(u) && u.stats[diff].sgames > 0 && u.flags < FLAGS_HIDE && !userBanned(u.id))   // tabela bieżącego sezonu
     .sort((a, b) => b.stats[diff].elo - a.stats[diff].elo)
     .slice(0, 20)
-    .map(u => ({ name: u.name, sup: !!u.supporter, avatar: u.profile.avatar, tag: (clubs.get(u.club) || {}).tag || '', elo: u.stats[diff].elo, wins: u.stats[diff].wins, losses: u.stats[diff].losses,
+    .map(u => ({ name: u.name, sup: !!u.supporter, avatar: u.profile.avatar, frame: frameOf(u), tag: (clubs.get(u.club) || {}).tag || '', elo: u.stats[diff].elo, wins: u.stats[diff].wins, losses: u.stats[diff].losses,
                  badges: [1, 2, 3].map(pl => u.badges.filter(b => b.place === pl).length) }));
   res.json(top);
 });
@@ -1441,6 +1443,27 @@ function handleReport(p, m) {
 }
 
 // ---------- profil, osiągnięcia, serie ----------
+// ---------- kosmetyka: ramki awatara i motywy planszy (odblokowywane za osiągnięcia) ----------
+const peakElo = u => { let m = 1000; for (const d of Object.keys(u.eloLog || {})) for (const e of u.eloLog[d]) if (e[1] > m) m = e[1]; for (const d of Object.keys(u.stats)) if (u.stats[d].elo > m) m = u.stats[d].elo; return m; };
+const achCount = u => Object.keys(u.ach || {}).length;
+const FRAMES = [
+  { id: 'silver',     name: 'Srebrna',        desc: 'Osiągnij rangę Srebro (Elo 1100).',         test: u => peakElo(u) >= 1100 },
+  { id: 'gold',       name: 'Złota',          desc: 'Osiągnij rangę Złoto (Elo 1250).',          test: u => peakElo(u) >= 1250 },
+  { id: 'diamond',    name: 'Diamentowa',     desc: 'Osiągnij rangę Diament (Elo 1400).',        test: u => peakElo(u) >= 1400 },
+  { id: 'flame',      name: 'Płomień',        desc: 'Seria 7 dni w Zagadce dnia.',               test: u => (u.dstreak || {}).best >= 7 },
+  { id: 'collector',  name: 'Kolekcjoner',    desc: 'Zdobądź 15 osiągnięć.',                     test: u => achCount(u) >= 15 },
+  { id: 'ambassador', name: 'Ambasador',      desc: 'Zaproś 3 znajomych (📣 Rekruter).',         test: u => !!(u.ach || {}).inv_3 },
+  { id: 'champion',   name: 'Mistrz sezonu',  desc: 'Zajmij 1. miejsce w sezonie.',              test: u => (u.badges || []).some(b => b.place === 1) },
+  { id: 'supporter',  name: 'Wspierający',    desc: 'Wesprzyj grę 💖.',                          test: u => !!u.supporter }
+];
+const BOARDS = [
+  { id: 'royal',  name: 'Królewska', desc: 'Osiągnij rangę Złoto.',   test: u => peakElo(u) >= 1250 },
+  { id: 'galaxy', name: 'Galaktyka', desc: 'Osiągnij rangę Diament.', test: u => peakElo(u) >= 1400 },
+  { id: 'sakura', name: 'Sakura',    desc: 'Wesprzyj grę 💖.',        test: u => !!u.supporter }
+];
+const unlockedFrames = u => FRAMES.filter(f => f.test(u)).map(f => f.id);
+const unlockedBoards = u => BOARDS.filter(f => f.test(u)).map(f => f.id);
+const frameOf = u => { const f = (u.profile || {}).frame; return f && FRAMES.some(x => x.id === f && x.test(u)) ? f : ''; };
 const AVATARS = ['🙂', '😎', '🤓', '🧠', '🦊', '🐼', '🐯', '🦁', '🐸', '🐙', '🦉', '🐺', '🦄', '🐲', '🚀', '⚡', '🔥', '🌈', '🎯', '♟️', '👑', '💎', '🍀', '🌙'];
 const ACH = [
   { id: 'first_win',    icon: '🎯', name: 'Pierwsza wygrana',   desc: 'Wygraj dowolny pojedynek z człowiekiem.' },
@@ -1527,7 +1550,9 @@ app.post('/api/me/profile', (req, res) => {
   if (!AVATARS.includes(avatar)) return res.status(400).json({ error: 'Nieznany awatar.' });
   const sc = Array.isArray(b.showcase) ? b.showcase : u.profile.showcase;
   const showcase = [...new Set(sc.map(String))].filter(id => u.ach[id]).slice(0, 3);
-  u.profile = { bio, avatar, showcase }; saveU(u);
+  let frame = b.frame === undefined ? frameOf(u) : String(b.frame);
+  if (frame && !unlockedFrames(u).includes(frame)) return res.status(400).json({ error: 'Ta ramka jest jeszcze zablokowana.' });
+  u.profile = { bio, avatar, showcase, frame }; saveU(u);
   res.json({ profile: u.profile });
 });
 app.post('/api/player', (req, res) => {
@@ -1538,7 +1563,7 @@ app.post('/api/player', (req, res) => {
   const stats = {};
   for (const d of Object.keys(DIFFS)) { const x = u.stats[d]; stats[d] = { elo: x.elo, wins: x.wins, losses: x.losses, bestMs: x.bestMs || null }; }
   const cl = clubs.get(u.club);
-  res.json({ name: u.name, guest: false, sup: !!u.supporter, club: cl ? { id: cl.id, name: cl.name, tag: cl.tag, emoji: cl.emoji } : null, avatar: u.profile.avatar, bio: u.profile.bio, showcase: u.profile.showcase.filter(i => u.ach[i]), achCount: Object.keys(u.ach).length,
+  res.json({ name: u.name, guest: false, sup: !!u.supporter, club: cl ? { id: cl.id, name: cl.name, tag: cl.tag, emoji: cl.emoji } : null, avatar: u.profile.avatar, frame: frameOf(u), bio: u.profile.bio, showcase: u.profile.showcase.filter(i => u.ach[i]), achCount: Object.keys(u.ach).length,
              streak: liveStreak(u, warsawDay()), bestStreak: u.dstreak.best, since: u.createdAt, stats,
              medals: [1, 2, 3].map(pl => u.badges.filter(x => x.place === pl).length) });
 });
@@ -1546,7 +1571,7 @@ app.post('/api/admin/clear_bio', (req, res) => {
   if (!adminAuth(req, res)) return;
   const u = users.get(String((req.body || {}).userId || ''));
   if (!u) return res.status(404).json({ error: 'Nie ma takiego gracza.' });
-  u.profile = { bio: '', avatar: '🙂', showcase: u.profile.showcase }; saveU(u); audit(req, 'clear_bio', u.name); res.json({ ok: true });
+  u.profile = { bio: '', avatar: '🙂', showcase: u.profile.showcase, frame: u.profile.frame || '' }; saveU(u); audit(req, 'clear_bio', u.name); res.json({ ok: true });
 });
 
 // ---------- kluby ----------
@@ -1645,6 +1670,69 @@ app.post('/api/clubs/disband', (req, res) => {
   const c = clubs.get(u.club); if (!c || c.ownerId !== u.id) return res.status(403).json({ error: 'Tylko założyciel może rozwiązać klub.' });
   dropClub(c); res.json({ ok: true });
 });
+// ---------- powiadomienia push (Web Push + VAPID, bez treści w wiadomości) ----------
+// Serwer wysyła do usługi push (Google/Mozilla/Apple) pustą wiadomość podpisaną kluczem VAPID. Service worker po jej odebraniu
+// pyta /api/push/peek o treść (po skrócie adresu subskrypcji), więc nie potrzeba szyfrowania treści ani dodatkowych bibliotek.
+const PUSH_HOST_RE = /(^|\.)(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
+const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+let vapidKeys = null;
+function vapid() {
+  if (vapidKeys) return vapidKeys;
+  if (!meta.vapid) {
+    const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    meta.vapid = privateKey.export({ format: 'jwk' }); store.save('meta', meta);
+  }
+  const jwk = meta.vapid, priv = crypto.createPrivateKey({ key: jwk, format: 'jwk' });
+  vapidKeys = { priv, pub: b64u(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64'), Buffer.from(jwk.y, 'base64')])) };
+  return vapidKeys;
+}
+function vapidAuth(endpoint) {
+  const k = vapid(), aud = new URL(endpoint).origin;
+  const head = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), body = b64u(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: process.env.PUSH_CONTACT || 'mailto:admin@example.com' }));
+  const sig = crypto.sign('sha256', Buffer.from(head + '.' + body), { key: k.priv, dsaEncoding: 'ieee-p1363' });
+  return 'vapid t=' + head + '.' + body + '.' + b64u(sig) + ', k=' + k.pub;
+}
+const epHash = e => crypto.createHash('sha256').update(String(e)).digest('hex');
+const pushPending = new Map();                       // skrót adresu subskrypcji -> { title, body, url, at }
+function pushSend(u, sub, msg) {
+  let url; try { url = new URL(sub.endpoint); } catch { return; }
+  pushPending.set(epHash(sub.endpoint), Object.assign({ at: Date.now() }, msg));
+  const req = https.request(url, { method: 'POST', timeout: 8000, headers: { Authorization: vapidAuth(sub.endpoint), TTL: '3600', Urgency: 'normal', 'Content-Length': '0' } }, r => {
+    r.resume();
+    if (r.statusCode === 404 || r.statusCode === 410) { u.push = (u.push || []).filter(x => x.endpoint !== sub.endpoint); saveU(u); }   // subskrypcja wygasła
+  });
+  req.on('timeout', () => req.destroy()); req.on('error', () => {}); req.end();
+}
+function pushTo(userId, title, body, url) {
+  const u = users.get(userId); if (!u || !(u.push || []).length || userBanned(u.id)) return;
+  if (onlineP(u.id)) return;                         // jest w grze – wystarczy powiadomienie w aplikacji
+  const now = Date.now(); if (now - (u.lastPush || 0) < 30e3) return; u.lastPush = now;
+  for (const sub of u.push) pushSend(u, sub, { title, body, url: url || '/' });
+}
+setInterval(() => { const lim = Date.now() - 3600e3; for (const [k, v] of pushPending) if (v.at < lim) pushPending.delete(k); }, 600e3).unref();
+app.get('/api/push/key', (req, res) => res.json({ key: vapid().pub }));
+app.get('/api/push/peek', (req, res) => {
+  const h = String(req.query.e || '').slice(0, 64), m = pushPending.get(h);
+  pushPending.delete(h);
+  res.set('Cache-Control', 'no-store');
+  res.json(m ? { title: m.title, body: m.body, url: m.url } : { title: 'Sudoku Duel', body: 'Masz nowe powiadomienie.', url: '/' });
+});
+app.post('/api/push/subscribe', (req, res) => {
+  const u = userByToken((req.body || {}).token); if (!u || isGuest(u)) return res.status(403).json({ error: 'Powiadomienia są dla graczy z kontem.' });
+  const ep = String((req.body || {}).endpoint || ''); let url;
+  try { url = new URL(ep); } catch { return res.status(400).json({ error: 'Zły adres subskrypcji.' }); }
+  if (url.protocol !== 'https:' || ep.length > 600 || !PUSH_HOST_RE.test(url.hostname)) return res.status(400).json({ error: 'Nieobsługiwana usługa powiadomień.' });
+  if (limited('push:' + u.id, 20, 3600e3)) return res.status(429).json({ error: 'Za dużo prób.' });
+  u.push = (u.push || []).filter(x => x.endpoint !== ep); u.push.push({ endpoint: ep, at: Date.now() });
+  while (u.push.length > 3) u.push.shift();
+  saveU(u); res.json({ ok: true, count: u.push.length });
+});
+app.post('/api/push/unsubscribe', (req, res) => {
+  const u = clubAuth(req, res); if (!u) return;
+  const ep = String((req.body || {}).endpoint || '');
+  u.push = ep ? (u.push || []).filter(x => x.endpoint !== ep) : []; saveU(u); res.json({ ok: true });
+});
+
 // ---------- wojny klubów ----------
 // Asynchroniczny pojedynek dwóch klubów: przez 24–72 h liczą się mecze członków z innymi graczami (nie z botem, nie z pokoju znajomych).
 // Wygrana = 3 pkt, przegrana = 1 pkt; na gracza liczy się max 6 meczów, a z jednym rywalem max 2 mecze (przeciw farmieniu).
@@ -1656,7 +1744,7 @@ const warOf = cid => Object.values(wars()).find(w => (w.a === cid || w.b === cid
 const warSide = (w, cid) => w.a === cid ? 'a' : 'b';
 const warPts = (w, side) => Object.values(w.pts).reduce((n, x) => n + (x.side === side ? x.pts : 0), 0);
 function warDrop(cid) { for (const w of Object.values(wars())) if (w.a === cid || w.b === cid) { if (w.status !== 'done') { delete wars()[w.id]; warSave(); } } }
-function warNotify(cid, text) { const c = clubs.get(cid); if (!c) return; for (const id of c.members) { const p = players.get(id); if (p && p.ws) notice(p, text); } }
+function warNotify(cid, text) { const c = clubs.get(cid); if (!c) return; for (const id of c.members) { const p = players.get(id); if (p && p.ws) notice(p, text); else pushTo(id, '⚔ Wojna klubów', text, '/kluby'); } }
 function warFinish(w) {
   w.status = 'done'; w.doneAt = Date.now();
   const pa = warPts(w, 'a'), pb = warPts(w, 'b'); w.fin = [pa, pb];
@@ -1717,6 +1805,7 @@ app.post('/api/clubs/war_challenge', (req, res) => {
   const w = { id: crypto.randomUUID().slice(0, 8), a: o.c.id, b: t.id, names: [o.c.name, t.name], tags: [o.c.tag, t.tag], status: 'pending', createdAt: Date.now(), hours, pts: {}, pairs: {} };
   wars()[w.id] = w; warSave();
   const p = players.get(t.ownerId); if (p && p.ws) notice(p, '⚔ Klub ' + o.c.name + ' wyzywa Twój klub na wojnę (' + hours + ' h). Odpowiedz w zakładce Kluby.');
+  else pushTo(t.ownerId, '⚔ Wyzwanie na wojnę', 'Klub ' + o.c.name + ' wyzywa Twój klub (' + hours + ' h).', '/kluby');
   res.json(clubFull(o.c, o.u));
 });
 app.post('/api/clubs/war_answer', (req, res) => {
@@ -1762,7 +1851,7 @@ app.post('/api/profile', (req, res) => {
   }
   res.json({ name: u.name, stats, history: u.history.slice(-50).reverse(), eloLog: u.eloLog, badges: u.badges.slice().reverse(),
              profile: u.profile, ach: u.ach, streak: liveStreak(u, warsawDay()), bestStreak: u.dstreak.best,
-             nopass: !u.pass, invite: { sent: (u.invited || []).length, ok: u.invOk || 0, need: INVITE_NEED } });
+             push: (u.push || []).length, cos: { frames: unlockedFrames(u), boards: unlockedBoards(u) }, nopass: !u.pass, invite: { sent: (u.invited || []).length, ok: u.invOk || 0, need: INVITE_NEED } });
 });
 
 // ---------- panel admina ----------
@@ -2085,6 +2174,7 @@ function friendAdd(p, m) {
   me.fout.push(t.id); t.fin.push(me.id); saveU(me); saveU(t);
   notice(p, 'Wysłano zaproszenie do ' + t.name + '.');
   const tp = onlineP(t.id); if (tp) notice(tp, '👥 ' + me.name + ' zaprasza Cię do znajomych (zakładka Znajomi).');
+  else pushTo(t.id, '👥 Nowe zaproszenie', me.name + ' zaprasza Cię do znajomych.', '/znajomi');
   pushFriends(me); pushFriends(t);
 }
 function friendAccept(p, m) {

@@ -112,6 +112,14 @@ W `/owner.html` sekcja **💾 Kopie zapasowe**: przycisk pobiera plik JSON (kont
 
 Link `https://twoja-gra.onrender.com/?ref=Nick` w profilu (🎁 Zaproś znajomych). Gdy zaproszona osoba założy konto i rozegra 3 mecze z ludźmi, zapraszający dostaje osiągnięcia 🤝 (1), 📣 (3) i 🎖️ (10 osób). Zaproszenia z tego samego urządzenia lub adresu IP się nie liczą (ochrona przed farmieniem), więc znajomy w tym samym Wi‑Fi nie zostanie policzony.
 
+## Kosmetyka (v16)
+
+Ramki awatara (Srebrna, Złota, Diamentowa za rangę; Płomień za serię 7 dni Zagadki; Kolekcjoner za 15 osiągnięć; Ambasador za zaproszenia; Mistrz sezonu; Wspierający) wybierasz w „Edytuj profil”. Motywy planszy Królewska (Złoto), Galaktyka (Diament) i Sakura (wspierający) są w ustawieniach przy motywach planszy. Ramki widać w profilu, karcie gracza i tabeli. Ranga liczy się od najwyższego Elo w historii, więc reset sezonu niczego nie odbiera.
+
+## Powiadomienia push (v16)
+
+W profilu: **🔔 Powiadomienia**. Przychodzą, gdy gracz nie ma otwartej gry: zaproszenie do znajomych i wyzwanie/start/koniec wojny klubów. Klucze VAPID generują się same przy pierwszym użyciu i zapisują w bazie, więc nic nie trzeba ustawiać. Opcjonalnie dodaj zmienną **`PUSH_CONTACT`** (np. `mailto:twoj@email.pl`), bo część usług (Apple) wymaga prawdziwego kontaktu. Na iPhonie powiadomienia działają tylko po dodaniu gry do ekranu głównego. Technicznie to „puste” powiadomienie z podpisem VAPID, a treść pobiera service worker z serwera, dlatego nie potrzeba dodatkowych bibliotek. Przy wygasłej subskrypcji (kod 404/410) serwer sam ją usuwa. Limit: 1 powiadomienie na 30 s na gracza.
+
 ## Oglądanie meczów (v15)
 
 Menu → **👁 Na żywo**: lista trwających meczów (bez bota i bez pokoi znajomych), do 25 widzów na mecz. Widz widzi, które pola gracze mają wypełnione, postęp i wynik, ale **nie widzi wpisanych cyfr**, więc nie da się podpowiadać graczom (cyfry są w powtórce po meczu). Wejście do własnej gry kończy oglądanie.
