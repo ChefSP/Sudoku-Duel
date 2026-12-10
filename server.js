@@ -496,6 +496,7 @@ setInterval(() => {                                            // sprzątanie: 4
 
 // ================= PANEL WŁAŚCICIELA, ZMIANY, TEKSTY =================
 const DEFAULT_CHANGELOG = [
+  { v: '15.0', date: '2026-12-10', title: 'Mecze na żywo i wojny klubów', items: ['Nowy ekran „👁 Na żywo”: oglądaj trwające mecze (widać postęp, bez cyfr).', 'Wojny klubów: wyzwij inny klub na 24–72 h i zbierajcie punkty za mecze.'] },
   { v: '14.0', date: '2026-12-08', title: 'Zaproszenia, regulamin, kopie', items: ['Zaproś znajomych linkiem z profilu i zbieraj osiągnięcia (🤝 📣 🎖️).', 'Regulamin i Polityka prywatności.', 'Możesz sam usunąć swoje konto w profilu.', 'Kopie zapasowe bazy w panelu właściciela.'] },
   { v: '13.0', date: '2026-12-08', title: 'Blokada urządzeń', items: ['Zablokowany gracz nie wejdzie już ponownie z tego samego telefonu lub komputera, także jako gość.', 'Panel admina i właściciela: lista kont z adresami IP oraz wybór zakresu blokady.'] },
   { v: '12.0', date: '2026-11-09', title: 'Wspieram i media', items: ['Linki do mediów twórcy na stronie głównej.', 'Strona „Wspieram” i odznaka 💖 Wspierający (bez reklam).', 'Miejsce na baner w menu i na ekranie wyniku (nigdy w trakcie meczu).'] },
@@ -906,7 +907,7 @@ function clearLast(p) {                           // rezygnacja z rewanżu
   const o = players.get(L.oppId);
   if (o && o.last && o.last.oppId === p.user.id) { o.rematchWant = false; sendP(o, { type: 'rematchGone' }); }
 }
-function leaveAll(p) { dequeue(p); closeRoom(p); clearLast(p); cancelChallenge(p.user.id); }
+function leaveAll(p) { dequeue(p); closeRoom(p); clearLast(p); cancelChallenge(p.user.id); stopWatch(p); }
 function onlineCount() { let n = 0; for (const p of players.values()) if (p.ws) n++; return n; }
 function broadcastOnline() {
   const n = onlineCount();
@@ -956,6 +957,7 @@ wss.on('connection', (ws, req) => {
     else if (m.type === 'leave') leaveAll(p);                       // wyjście z ekranu wyniku
     else if (m.type === 'move' && p.game) handleMove(p, m);
     else if (m.type === 'resign' && p.game) endGame(p.game, 1 - p.idx, 'resign');
+    else if (m.type === 'live' || m.type === 'watch' || m.type === 'unwatch') handleSpec(p, m);
     else if (m.type === 'bot') {
       if (p.game || !DIFFS[m.diff]) return;
       const mode = MODES.includes(m.mode) ? m.mode : 'classic';
@@ -1112,6 +1114,36 @@ setInterval(() => {
   }
 }, 1000).unref();
 
+// ---------- obserwowanie meczów ----------
+// Widz widzi, KTÓRE pola gracze mają wypełnione i postęp – ale nie cyfry (nie da się podpowiadać graczom). Cyfry są w powtórce po meczu.
+const specGames = new Set(), SPEC_MAX = 25;
+function stopWatch(p) { if (p.watch) { p.watch.specs.delete(p); p.watch = null; } }
+function specCast(g, msg) { if (g.specs && g.specs.size) for (const sp of g.specs) sendP(sp, msg); }
+function specNames(g) { return g.players.map(q => ({ name: q.user.name, elo: g.ranked ? q.user.stats[g.diff].elo : null })); }
+function specSnap(g) {
+  const rush = g.mode === 'rush';
+  return { type: 'spec', id: g.id, diff: g.diff, mode: g.mode, ranked: g.ranked, round: g.round, rounds: g.mode === 'blitz' ? BLITZ_ROUNDS : 1, goal: g.goal, secs: g.secs || 0,
+           puzzle: g.puzzle, masks: rush ? [new Array(81).fill(0), new Array(81).fill(0)] : [oppMask(g, 0), oppMask(g, 1)], names: specNames(g),
+           prog: g.prog.slice(), filled: g.filled.slice(), score: g.score.slice(), elapsed: Date.now() - g.startAt, specs: g.specs.size };
+}
+function liveList() {
+  const now = Date.now();
+  return [...specGames].filter(g => !g.over && !g.friend && !g.bot && now > g.startAt - 3000)
+    .map(g => ({ id: g.id, diff: g.diff, mode: g.mode, ranked: g.ranked, names: specNames(g), prog: g.prog.slice(), goal: g.goal, specs: g.specs.size, elapsed: now - g.startAt }))
+    .sort((a, b) => Math.max(b.names[0].elo || 0, b.names[1].elo || 0) - Math.max(a.names[0].elo || 0, a.names[1].elo || 0) || b.elapsed - a.elapsed).slice(0, 15);
+}
+function handleSpec(p, m) {
+  const now = Date.now(), key = m.type === 'live' ? 'lastLive' : 'lastWatch';
+  if (now - (p[key] || 0) < 700) return; p[key] = now;
+  if (p.game && !p.game.over) return;
+  if (m.type === 'live') return sendP(p, { type: 'live', games: liveList() });
+  if (m.type === 'unwatch') return stopWatch(p);
+  const g = [...specGames].find(x => x.id === String(m.id));
+  if (!g || g.over || g.friend || g.bot) return sendP(p, { type: 'specerr', error: 'Ten mecz już się skończył.' });
+  if (g.specs.size >= SPEC_MAX) return sendP(p, { type: 'specerr', error: 'Za dużo widzów przy tym meczu.' });
+  if (g.players.some(q => q.user.id === p.user.id)) return;
+  stopWatch(p); g.specs.add(p); p.watch = g; sendP(p, specSnap(g));
+}
 function startGame(p0, p1, diff, opts = {}) {
   leaveAll(p0); leaveAll(p1);
   const cfg = DIFFS[diff];
@@ -1126,6 +1158,7 @@ function startGame(p0, p1, diff, opts = {}) {
     game.duration = game.secs * 1000; game.endAt = game.startAt + game.duration;
     game.endTimer = setTimeout(() => rushEnd(game), game.endAt - Date.now() + 50);
   }
+  game.specs = new Set(); specGames.add(game);
   [p0, p1].forEach((p, i) => { p.game = game; p.idx = i; p.emoteCount = 0; });
   [p0, p1].forEach((p, i) => sendP(p, matchPayload(game, i)));
   pushFriendsOf(p0.user); pushFriendsOf(p1.user);
@@ -1200,6 +1233,7 @@ function rushMove(g, p, r, c, v, now) {
   b.cur[idx] = v; b.left--; g.score[i]++; g.prog[i] = g.score[i]; g.lastScore[i] = now;
   sendP(p, { type: 'ok', r, c, v, filled: b.empties - b.left, prog: g.score[i], goal: 0 });
   sendP(g.players[1 - i], { type: 'opp', prog: g.score[i], goal: 0 });
+  specCast(g, { type: 'sopp', i, prog: g.score[i] });
   if (b.left === 0) {                                        // skończona plansza: następna od razu
     const nb = rushBoard(g, b.n + 1);
     g.rb[i] = nb; g.cur[i] = nb.cur;
@@ -1222,6 +1256,7 @@ function boardWon(g, i) {
   g.score[i]++;
   if (g.score[i] > BLITZ_ROUNDS / 2) return endGame(g, i, 'solved');
   g.round++; setupBoard(g);                                  // następna plansza serii
+  specCast(g, specSnap(g));
   g.players.forEach((q, k) => sendP(q, { ...matchPayload(g, k), roundWinner: i === k ? 'me' : 'opp' }));
 }
 
@@ -1249,6 +1284,7 @@ function handleMove(p, m) {
     mine[idx] = v; recMove(g, i, now, idx, v, 0);
     sendP(p, { type: 'ok', r, c, v, filled: g.filled[i] });
     sendP(g.players[1 - i], { type: 'opp', filled: g.filled[i], cell: idx, on: v ? 1 : 0 });
+    specCast(g, { type: 'sopp', i, filled: g.filled[i], cell: idx, on: v ? 1 : 0 });
     if (g.filled[i] >= g.empties) {
       if (mine.every((x, k) => x === g.solution[k])) endGame(g, i, 'solved');
       else sendP(p, { type: 'full' });               // pełna plansza, ale gdzieś jest błąd (bez wskazywania gdzie)
@@ -1264,6 +1300,7 @@ function handleMove(p, m) {
     g.prog[i] = progressOf(g, i);
     sendP(p, { type: 'ok', r, c, v, filled: g.filled[i], prog: g.prog[i], goal: g.goal });
     sendP(g.players[1 - i], { type: 'opp', filled: g.filled[i], cell: idx, on: 1, prog: g.prog[i], goal: g.goal });
+    specCast(g, { type: 'sopp', i, filled: g.filled[i], cell: idx, on: 1, prog: g.prog[i] });
     if (g.prog[i] >= g.goal) boardWon(g, i);
   } else {
     (g.wrongN || (g.wrongN = [0, 0]))[i]++; recMove(g, i, now, idx, v, 1);
@@ -1317,6 +1354,8 @@ function endGame(g, winnerIdx, reason, opts = {}) {
   if (g.over) return;
   g.over = true;
   clearTimeout(g.endTimer); if (g.bot) clearTimeout(g.bot.timer);
+  specCast(g, { type: 'sresult', winner: winnerIdx, reason, tie: !!opts.tie, void: !!opts.void, score: g.score.slice() });
+  if (g.specs) { for (const sp of g.specs) sp.watch = null; g.specs.clear(); } specGames.delete(g);
   const w = g.players[winnerIdx], l = g.players[1 - winnerIdx];
   const at = Date.now();
   const ms = Math.max(0, at - g.t0);
@@ -1350,7 +1389,7 @@ function endGame(g, winnerIdx, reason, opts = {}) {
   const boards = i => ({ ...boards0(i), ...(g.mode === 'blitz' || g.mode === 'rush' ? { sc: [g.score[i], g.score[1 - i]] } : {}) });
   logHistory(wu, { t: at, opp: lu.name, diff, mode, won: true, reason, ms, delta: wDelta, elo: eloAfter(wu), void: voided, ...boards(winnerIdx) });
   logHistory(lu, { t: at, opp: wu.name, diff, mode, won: false, reason, ms, delta: lDelta, elo: eloAfter(lu), void: voided, ...boards(1 - winnerIdx) });
-  if (!voided) awardAfterGame(g, wu, lu, winnerIdx, reason, ms, eloGap);
+  if (!voided) { awardAfterGame(g, wu, lu, winnerIdx, reason, ms, eloGap); if (!g.bot) warProgress(g, wu, lu); }
   saveU(wu); saveU(lu);
   flushAch(wu); flushAch(lu);
 
@@ -1526,14 +1565,15 @@ function clubStats(c) {
   clubCache.set(c.id, { at: Date.now(), v }); return v;
 }
 const clubCard = c => { const st = clubStats(c); return { id: c.id, name: c.name, tag: c.tag, emoji: c.emoji, desc: c.desc, members: c.members.length, max: CLUB_MAX, weekly: st.weekly, avgElo: st.avgElo }; };
-const clubFull = (c, viewer) => ({ ...clubCard(c), rows: clubStats(c).rows, mine: !!viewer && c.members.includes(viewer.id), owner: !!viewer && c.ownerId === viewer.id });
+const clubFull = (c, viewer) => ({ ...clubCard(c), rows: clubStats(c).rows, mine: !!viewer && c.members.includes(viewer.id), owner: !!viewer && c.ownerId === viewer.id,
+  record: { w: c.warsWon || 0, l: c.warsLost || 0, d: c.warsDraw || 0 }, war: warView(c) });
 function clubAuth(req, res) {
   const u = userByToken((req.body || {}).token);
   if (!u) { res.status(401).json({ error: 'Odśwież stronę i spróbuj ponownie.' }); return null; }
   if (isGuest(u)) { res.status(403).json({ error: 'Kluby są dla zalogowanych graczy – załóż konto.' }); return null; }
   return u;
 }
-function dropClub(c) { for (const id of c.members) { const m = users.get(id); if (m) { m.club = null; saveU(m); } } clubs.delete(c.id); clubCache.delete(c.id); store.remove('clubs', c); }
+function dropClub(c) { warDrop(c.id); for (const id of c.members) { const m = users.get(id); if (m) { m.club = null; saveU(m); } } clubs.delete(c.id); clubCache.delete(c.id); store.remove('clubs', c); }
 function leaveClub(u) {
   const c = clubs.get(u.club); u.club = null; saveU(u); if (!c) return;
   c.members = c.members.filter(x => x !== u.id); clubCache.delete(c.id);
@@ -1604,6 +1644,98 @@ app.post('/api/clubs/disband', (req, res) => {
   const u = clubAuth(req, res); if (!u) return;
   const c = clubs.get(u.club); if (!c || c.ownerId !== u.id) return res.status(403).json({ error: 'Tylko założyciel może rozwiązać klub.' });
   dropClub(c); res.json({ ok: true });
+});
+// ---------- wojny klubów ----------
+// Asynchroniczny pojedynek dwóch klubów: przez 24–72 h liczą się mecze członków z innymi graczami (nie z botem, nie z pokoju znajomych).
+// Wygrana = 3 pkt, przegrana = 1 pkt; na gracza liczy się max 6 meczów, a z jednym rywalem max 2 mecze (przeciw farmieniu).
+const WAR_CAP = 6, WAR_PAIR = 2, WAR_PENDING_MS = 24 * 3600e3, WAR_HOURS = [24, 48, 72], WAR_MIN_MEMBERS = 2;
+const wars = () => meta.wars || (meta.wars = {});
+let warSaveT = null;
+const warSave = () => { if (!warSaveT) warSaveT = setTimeout(() => { warSaveT = null; store.save('meta', meta); }, 5000).unref(); };
+const warOf = cid => Object.values(wars()).find(w => (w.a === cid || w.b === cid) && (w.status === 'pending' || w.status === 'active'));
+const warSide = (w, cid) => w.a === cid ? 'a' : 'b';
+const warPts = (w, side) => Object.values(w.pts).reduce((n, x) => n + (x.side === side ? x.pts : 0), 0);
+function warDrop(cid) { for (const w of Object.values(wars())) if (w.a === cid || w.b === cid) { if (w.status !== 'done') { delete wars()[w.id]; warSave(); } } }
+function warNotify(cid, text) { const c = clubs.get(cid); if (!c) return; for (const id of c.members) { const p = players.get(id); if (p && p.ws) notice(p, text); } }
+function warFinish(w) {
+  w.status = 'done'; w.doneAt = Date.now();
+  const pa = warPts(w, 'a'), pb = warPts(w, 'b'); w.fin = [pa, pb];
+  w.winner = pa === pb ? 'draw' : pa > pb ? 'a' : 'b';
+  for (const side of ['a', 'b']) {
+    const c = clubs.get(w[side]); if (!c) continue;
+    if (w.winner === 'draw') c.warsDraw = (c.warsDraw || 0) + 1; else if (w.winner === side) c.warsWon = (c.warsWon || 0) + 1; else c.warsLost = (c.warsLost || 0) + 1;
+    store.save('clubs', c);
+    warNotify(c.id, '⚔ Wojna klubów zakończona: ' + w.names[0] + ' ' + pa + ' : ' + pb + ' ' + w.names[1] + (w.winner === 'draw' ? ' – remis.' : w.winner === side ? ' – wygrana! 🎉' : ' – tym razem przegrana.'));
+  }
+  warSave();
+}
+function warSweep() {
+  const now = Date.now();
+  for (const w of Object.values(wars())) {
+    if (w.status === 'pending' && now - w.createdAt > WAR_PENDING_MS) { delete wars()[w.id]; warSave(); }
+    else if (w.status === 'active' && now >= w.endAt) warFinish(w);
+    else if (w.status === 'done' && now - w.doneAt > 30 * 86400e3) { delete wars()[w.id]; warSave(); }
+  }
+}
+setInterval(warSweep, 30e3).unref();
+function warView(c) {
+  warSweep();
+  const mine = Object.values(wars()).filter(w => w.a === c.id || w.b === c.id).sort((x, y) => (y.doneAt || y.createdAt) - (x.doneAt || x.createdAt));
+  const w = mine.find(x => x.status !== 'done') || mine.find(x => Date.now() - x.doneAt < 7 * 86400e3);
+  if (!w) return null;
+  const me = warSide(w, c.id), op = me === 'a' ? 'b' : 'a', oc = clubs.get(w[op]);
+  const top = Object.entries(w.pts).filter(([, x]) => x.side === me).map(([id, x]) => ({ name: (users.get(id) || {}).name || '?', pts: x.pts, n: x.n })).sort((a, b) => b.pts - a.pts).slice(0, 5);
+  return { id: w.id, status: w.status, hours: w.hours, endAt: w.endAt || null, createdAt: w.createdAt, incoming: w.status === 'pending' && me === 'b', outgoing: w.status === 'pending' && me === 'a',
+           me: { pts: warPts(w, me) }, opp: { id: w[op], name: w.names[op === 'a' ? 0 : 1], tag: w.tags[op === 'a' ? 0 : 1], emoji: oc ? oc.emoji : '🛡️', pts: warPts(w, op) },
+           result: w.status === 'done' ? (w.winner === 'draw' ? 'draw' : w.winner === me ? 'win' : 'loss') : null, top, cap: WAR_CAP };
+}
+function warProgress(g, wu, lu) {
+  if (g.bot || g.friend) return;
+  for (const [u, won, o] of [[wu, true, lu], [lu, false, wu]]) {
+    if (!u.club || u.club === o.club) continue;
+    const w = warOf(u.club); if (!w || w.status !== 'active' || Date.now() > w.endAt) continue;
+    const side = warSide(w, u.club), x = w.pts[u.id] || (w.pts[u.id] = { side, pts: 0, n: 0 });
+    const pk = u.id + '>' + o.id;
+    if (x.n >= WAR_CAP || (w.pairs[pk] || 0) >= WAR_PAIR) continue;
+    x.n++; x.pts += won ? 3 : 1; w.pairs[pk] = (w.pairs[pk] || 0) + 1; warSave();
+  }
+}
+function warOwner(req, res) {
+  const u = clubAuth(req, res); if (!u) return null;
+  const c = clubs.get(u.club); if (!c || c.ownerId !== u.id) { res.status(403).json({ error: 'Tylko założyciel klubu może zarządzać wojnami.' }); return null; }
+  return { u, c };
+}
+app.post('/api/clubs/war_challenge', (req, res) => {
+  const o = warOwner(req, res); if (!o) return;
+  const t = clubs.get(String((req.body || {}).id || '')), hours = +(req.body || {}).hours;
+  if (!t || t.id === o.c.id) return res.status(404).json({ error: 'Nie ma takiego klubu.' });
+  if (!WAR_HOURS.includes(hours)) return res.status(400).json({ error: 'Czas wojny: 24, 48 lub 72 godziny.' });
+  if (o.c.members.length < WAR_MIN_MEMBERS || t.members.length < WAR_MIN_MEMBERS) return res.status(400).json({ error: 'Oba kluby muszą mieć co najmniej ' + WAR_MIN_MEMBERS + ' członków.' });
+  warSweep(); if (warOf(o.c.id)) return res.status(400).json({ error: 'Twój klub ma już wojnę lub wyzwanie w toku.' });
+  if (warOf(t.id)) return res.status(400).json({ error: 'Ten klub ma już wojnę lub wyzwanie w toku.' });
+  if (limited('war:' + o.c.id, 4, 86400e3)) return res.status(429).json({ error: 'Dziś wysłałeś już kilka wyzwań, spróbuj jutro.' });
+  const w = { id: crypto.randomUUID().slice(0, 8), a: o.c.id, b: t.id, names: [o.c.name, t.name], tags: [o.c.tag, t.tag], status: 'pending', createdAt: Date.now(), hours, pts: {}, pairs: {} };
+  wars()[w.id] = w; warSave();
+  const p = players.get(t.ownerId); if (p && p.ws) notice(p, '⚔ Klub ' + o.c.name + ' wyzywa Twój klub na wojnę (' + hours + ' h). Odpowiedz w zakładce Kluby.');
+  res.json(clubFull(o.c, o.u));
+});
+app.post('/api/clubs/war_answer', (req, res) => {
+  const o = warOwner(req, res); if (!o) return;
+  const w = wars()[String((req.body || {}).warId || '')];
+  if (!w || w.status !== 'pending' || w.b !== o.c.id) return res.status(404).json({ error: 'To wyzwanie już nie istnieje.' });
+  if ((req.body || {}).accept) {
+    if (o.c.members.length < WAR_MIN_MEMBERS) return res.status(400).json({ error: 'Klub musi mieć co najmniej ' + WAR_MIN_MEMBERS + ' członków.' });
+    w.status = 'active'; w.startAt = Date.now(); w.endAt = w.startAt + w.hours * 3600e3;
+    warNotify(w.a, '⚔ Wojna z klubem ' + w.names[1] + ' się zaczęła! Masz ' + w.hours + ' h. Graj mecze z ludźmi: wygrana = 3 pkt, przegrana = 1 pkt.');
+    warNotify(w.b, '⚔ Wojna z klubem ' + w.names[0] + ' się zaczęła! Masz ' + w.hours + ' h. Graj mecze z ludźmi: wygrana = 3 pkt, przegrana = 1 pkt.');
+  } else delete wars()[w.id];
+  warSave(); res.json(clubFull(o.c, o.u));
+});
+app.post('/api/clubs/war_cancel', (req, res) => {
+  const o = warOwner(req, res); if (!o) return;
+  const w = wars()[String((req.body || {}).warId || '')];
+  if (!w || w.status !== 'pending' || w.a !== o.c.id) return res.status(404).json({ error: 'Nie ma takiego wyzwania.' });
+  delete wars()[w.id]; warSave(); res.json(clubFull(o.c, o.u));
 });
 app.get('/api/admin/clubs', (req, res) => {
   if (!adminAuth(req, res)) return;
@@ -2145,4 +2277,4 @@ async function main() {
 }
 if (require.main === module || process.env.SUDOKU_TEST) main().catch(e => { console.error(e); process.exit(1); });
 
-module.exports = { UNITS, generatePuzzle, countSolutions, DIFFS, rollSeason, seasonId, _users: users };
+module.exports = { UNITS, generatePuzzle, countSolutions, DIFFS, rollSeason, seasonId, _users: users, _players: players, _wars: wars, _warSweep: warSweep };

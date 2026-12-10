@@ -112,6 +112,14 @@ W `/owner.html` sekcja **💾 Kopie zapasowe**: przycisk pobiera plik JSON (kont
 
 Link `https://twoja-gra.onrender.com/?ref=Nick` w profilu (🎁 Zaproś znajomych). Gdy zaproszona osoba założy konto i rozegra 3 mecze z ludźmi, zapraszający dostaje osiągnięcia 🤝 (1), 📣 (3) i 🎖️ (10 osób). Zaproszenia z tego samego urządzenia lub adresu IP się nie liczą (ochrona przed farmieniem), więc znajomy w tym samym Wi‑Fi nie zostanie policzony.
 
+## Oglądanie meczów (v15)
+
+Menu → **👁 Na żywo**: lista trwających meczów (bez bota i bez pokoi znajomych), do 25 widzów na mecz. Widz widzi, które pola gracze mają wypełnione, postęp i wynik, ale **nie widzi wpisanych cyfr**, więc nie da się podpowiadać graczom (cyfry są w powtórce po meczu). Wejście do własnej gry kończy oglądanie.
+
+## Wojny klubów (v15)
+
+Zakładka Kluby: założyciel klubu klika **⚔ Wyzwij** przy innym klubie (24, 48 lub 72 h; oba kluby min. 2 osoby). Drugi założyciel przyjmuje lub odrzuca (wyzwanie wygasa po 24 h). W trakcie wojny liczą się mecze członków z innymi graczami (nie z botem, nie z pokoju znajomych): wygrana 3 pkt, przegrana 1 pkt, max 6 meczów na gracza, z tym samym rywalem max 2. Po czasie klub z większą liczbą punktów wygrywa, a bilans (W/P/R) zapisuje się przy klubie. Wynik widać w karcie klubu przez 7 dni.
+
 ## Regulamin i prywatność (v14)
 
 `/regulamin.html` i `/prywatnosc.html` (linki w menu i przy zakładaniu konta). **Uzupełnij w obu plikach `public/*.html` adres e‑mail** (szukaj `[uzupełnij adres e-mail]`). To szablony, nie porada prawna. Gracz może sam usunąć konto w profilu („Usuń moje konto”).
