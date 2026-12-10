@@ -112,6 +112,16 @@ W `/owner.html` sekcja **💾 Kopie zapasowe**: przycisk pobiera plik JSON (kont
 
 Link `https://twoja-gra.onrender.com/?ref=Nick` w profilu (🎁 Zaproś znajomych). Gdy zaproszona osoba założy konto i rozegra 3 mecze z ludźmi, zapraszający dostaje osiągnięcia 🤝 (1), 📣 (3) i 🎖️ (10 osób). Zaproszenia z tego samego urządzenia lub adresu IP się nie liczą (ochrona przed farmieniem), więc znajomy w tym samym Wi‑Fi nie zostanie policzony.
 
+## Lekcje i SEO (v17)
+
+Strony `/lekcje` i `/lekcje/<temat>` (8 lekcji: zasady, jedyna możliwość, ukryta pojedyncza, skanowanie, pary, wskazujące pary, X-Wing, strategia pojedynku) są renderowane na serwerze, więc wyszukiwarki widzą pełną treść. Każda ma tytuł, opis, adres kanoniczny, znaczniki OG i dane strukturalne (JSON-LD). Przykłady na planszy liczą się programowo. Dodatkowo `/sitemap.xml` i `/robots.txt` (panele admina i właściciela mają `noindex`). Treść lekcji jest w pliku `lessons.js`. Adresy w mapie strony biorą się z nagłówka `Host`; jeśli podepniesz własną domenę, ustaw `PUBLIC_URL` (np. `https://sudokuduel.pl`).
+
+**Po wdrożeniu:** wejdź na search.google.com/search-console, dodaj stronę (metoda „prefiks adresu URL”), potwierdź własność i w zakładce „Mapy witryn” wpisz `sitemap.xml`. Pierwsze wejścia z wyszukiwarki pojawiają się po kilku tygodniach. Własna domena bardzo pomaga.
+
+## Analiza meczu / trener (v17)
+
+W historii meczów przy każdej grze z powtórką jest **📊 Analiza meczu**: wykres tempa (Ty kontra rywal), liczba błędnych prób, czas pierwszego ruchu, rozbicie ruchów na „jedyna możliwość”, „ukryta pojedyncza” i „bez oczywistej pewności” ze średnimi czasami, trzy najwolniejsze ruchy i wskazówki z linkami do lekcji. Analiza liczy się w przeglądarce z zapisanej powtórki (ostatnie 10 meczów klasycznych).
+
 ## Kosmetyka (v16)
 
 Ramki awatara (Srebrna, Złota, Diamentowa za rangę; Płomień za serię 7 dni Zagadki; Kolekcjoner za 15 osiągnięć; Ambasador za zaproszenia; Mistrz sezonu; Wspierający) wybierasz w „Edytuj profil”. Motywy planszy Królewska (Złoto), Galaktyka (Diament) i Sakura (wspierający) są w ustawieniach przy motywach planszy. Ramki widać w profilu, karcie gracza i tabeli. Ranga liczy się od najwyższego Elo w historii, więc reset sezonu niczego nie odbiera.

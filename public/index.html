@@ -11,7 +11,12 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>Sudoku Duel</title>
+<title>Sudoku Duel – pojedynki sudoku online na czas</title>
+<meta name="description" content="Darmowe sudoku 1 na 1 online: ścigaj się z innymi graczami na tej samej planszy, zdobywaj Elo, rangi i osiągnięcia. Bez instalacji, na telefonie i komputerze.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Sudoku Duel"><meta property="og:locale" content="pl_PL">
+<meta property="og:title" content="Sudoku Duel – pojedynki sudoku online"><meta property="og:description" content="Ścigaj się z innymi na tej samej planszy sudoku. Ranking Elo, kluby, zagadka dnia i lekcje.">
+<meta property="og:image" content="/icon-512.png"><meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Sudoku Duel","applicationCategory":"GameApplication","operatingSystem":"Any","inLanguage":"pl","offers":{"@type":"Offer","price":"0","priceCurrency":"PLN"}}</script>
 <style>
 :root{--bg:#161512;--panel:#262421;--panel2:#312e2b;--text:#e8e6e3;--muted:#989795;--green:#81b64c;--red:#e5534b;--blue:#4a9eed;--line:#4a4743;--gold:#f0b429;
  --b-frame:#d8d5d0;--b-cell:#f3f1ee;--b-given:#111;--b-user:#1d4ed8;--b-row:#e4e9f2;--b-sel:#bcd4f5;--b-same:#a6c4f0;--b-bad:#f7a8a4;--b-thin:#b9b6b1;--b-thick:#333;--b-note:#4b5563;--b-notesel:#f5e3a0;--b-done:#9be28a;--b-glow:none}
@@ -219,6 +224,7 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
       <button class="sec small" id="frBtn">👥 Znajomi</button>
       <button class="sec small" id="clBtn">🛡 Kluby</button>
       <button class="sec small" id="lvBtn">👁 Na żywo</button>
+      <a href="/lekcje" style="flex:1;cursor:pointer;border-radius:10px;font-size:14px;font-weight:700;padding:10px;background:var(--panel2);color:var(--text);margin-top:10px;text-decoration:none;text-align:center;box-sizing:border-box">📚 Lekcje</a>
     </div>
 
     <!-- logowanie / rejestracja -->
@@ -487,6 +493,10 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
   <button class="sec" id="shClose">Zamknij</button></div></div>
 
 <!-- ZGŁOSZENIE -->
+<div id="anBox" class="modal hidden"><div class="card" style="max-width:460px;max-height:92vh;overflow:auto">
+  <b id="anTitle">📊 Analiza meczu</b>
+  <div id="anBody"></div>
+  <button class="sec" id="anClose">Zamknij</button></div></div>
 <div id="hbox" class="modal hidden">
   <div class="card">
     <b id="hTitle"></b>
@@ -494,6 +504,7 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
     <div id="hGrid"></div>
     <div class="info" id="hInfo"></div>
     <button class="sec small hidden" id="hReplay">▶ Powtórka meczu</button>
+    <button class="sec small hidden" id="hAnalyze">📊 Analiza meczu</button>
     <button class="sec" id="hClose">Zamknij</button>
   </div>
 </div>
@@ -1669,7 +1680,7 @@ function openHistBoard(h){
   hCur = h; hSide = 'mine';
   const res = h.void ? 'unieważniony' : h.won ? 'wygrana' : 'przegrana';
   $('hTitle').textContent = (DIFFS[h.diff] ? DIFFS[h.diff].label : h.diff) + ' · ' + res + ' · vs ' + h.opp;
-  $('hReplay').classList.toggle('hidden', !h.rp); $('hbox').classList.remove('hidden'); drawHistBoard();
+  $('hReplay').classList.toggle('hidden', !h.rp); $('hAnalyze').classList.toggle('hidden', !(h.rp && h.puz && h.rp[0] && h.rp[0].length > 4)); $('hbox').classList.remove('hidden'); drawHistBoard();
 }
 function drawHistBoard(){
   const h = hCur; if (!h) return;
@@ -1963,6 +1974,54 @@ $('rvSlider').oninput = () => { if (!rv) return; rv.t = rv.dur * $('rvSlider').v
 document.querySelectorAll('#rvBox [data-sp]').forEach(b => b.onclick = () => { if (!rv) return; rv.speed = +b.dataset.sp; document.querySelectorAll('#rvBox [data-sp]').forEach(x => x.classList.toggle('on', x === b)); });
 $('rvClose').onclick = () => { rv = null; cancelAnimationFrame(rvRaf); $('rvBox').classList.add('hidden'); };
 $('hReplay').onclick = () => hCur && openReplay(hCur);
+// ---------- analiza meczu ("trener") ----------
+const AN_UNITS = (() => { const u = []; for (let k = 0; k < 9; k++){ u.push(Array.from({length:9}, (_, j) => k * 9 + j), Array.from({length:9}, (_, j) => j * 9 + k)); const br = (k / 3 | 0) * 3, bc = (k % 3) * 3; u.push(Array.from({length:9}, (_, j) => (br + (j / 3 | 0)) * 9 + bc + j % 3)); } return u; })();
+function analyzeMatch(h){
+  const b = h.puz.split('').map(Number), my = h.rp[0] || [], op = h.rp[1] || [];
+  const peers = i => { const r = i / 9 | 0, c = i % 9, br = r - r % 3, bc = c - c % 3, s = new Set(); for (let k = 0; k < 9; k++){ s.add(r * 9 + k); s.add(k * 9 + c); s.add((br + (k / 3 | 0)) * 9 + bc + k % 3); } s.delete(i); return [...s]; };
+  const cand = i => { if (b[i]) return []; const used = new Set(peers(i).map(j => b[j])); return [1,2,3,4,5,6,7,8,9].filter(v => !used.has(v)); };
+  const hidden = (i, v) => AN_UNITS.some(u => u.includes(i) && u.filter(j => j !== i && !b[j]).every(j => !cand(j).includes(v)));
+  const cells = []; let wrong = 0, prev = 0;
+  for (const [t, idx, v, w] of my){
+    if (w){ wrong++; continue; }
+    if (!v){ b[idx] = 0; continue; }
+    const cs = cand(idx), kind = cs.length === 1 ? 'naked' : hidden(idx, v) ? 'hidden' : 'adv';
+    cells.push({ idx, v, t, dt: t - prev, kind }); prev = t; b[idx] = v;
+  }
+  const ok = my.filter(m => !m[3] && m[2]).length;
+  const by = { naked: [], hidden: [], adv: [] }; cells.forEach(c => by[c.kind].push(c.dt));
+  const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+  const total = Math.max(h.ms || 0, cells.length ? cells[cells.length - 1].t : 0, 1);
+  const slow = cells.slice().sort((x, y) => y.dt - x.dt).slice(0, 3);
+  const series = (arr) => { const N = 20, out = []; let k = 0, n = 0; const good = arr.filter(m => !m[3] && m[2]); for (let q = 1; q <= N; q++){ const lim = total * q / N; while (k < good.length && good[k][0] <= lim){ n++; k++; } out.push(n); } return out; };
+  const first = cells.length ? cells[0].t : 0, longest = slow.length ? slow[0].dt : 0;
+  const tips = [];
+  if (wrong >= 3) tips.push(['Miałeś ' + wrong + ' błędnych prób. Każda blokuje pole i wybija z rytmu. Wpisuj tylko pewne ruchy.', '/lekcje/skanowanie']);
+  if (by.hidden.length >= 3 && by.naked.length >= 3 && avg(by.hidden) > 1.5 * avg(by.naked)) tips.push(['Ukryte pojedyncze zajmują Ci dużo więcej czasu niż jedyne możliwości (' + (avg(by.hidden) / 1000).toFixed(1) + ' s kontra ' + (avg(by.naked) / 1000).toFixed(1) + ' s). Poćwicz skan cyfrą.', '/lekcje/ukryta-pojedyncza']);
+  if (cells.length >= 8 && by.adv.length / cells.length > 0.3) tips.push(['Aż ' + Math.round(100 * by.adv.length / cells.length) + '% ruchów nie wynikało z oczywistej pojedynczej. To zgadywanie albo technika zaawansowana. Szukaj pewnych ruchów.', '/lekcje/jedyna-mozliwosc']);
+  if (longest > Math.max(12000, total * 0.2)) tips.push(['Najdłuższa przerwa trwała ' + (longest / 1000).toFixed(0) + ' s. Gdy nic nie widzisz, zmień obszar planszy.', '/lekcje/skanowanie']);
+  if (first > 12000) tips.push(['Pierwszy ruch po ' + (first / 1000).toFixed(0) + ' s. Zacznij od najbardziej zapełnionego bloku.', '/lekcje/jedyna-mozliwosc']);
+  if (!tips.length) tips.push([h.won ? 'Czysta gra: tempo równe, mało błędów. Tak trzymać!' : 'Gra bez większych błędów. Przegrana to różnica tempa. Spróbuj przyspieszyć skanowanie.', '/lekcje/strategia-pojedynku']);
+  return { cells, wrong, ok, by, avg: { naked: avg(by.naked), hidden: avg(by.hidden), adv: avg(by.adv) }, total, slow, mine: series(my), opp: series(op), first, longest, tips };
+}
+function openAnalysis(h){
+  const a = analyzeMatch(h), W = 400, H = 130, mx = Math.max(1, ...a.mine, ...a.opp);
+  const path = arr => arr.map((v, i) => (i ? 'L' : 'M') + (i + 1) * W / 20 + ',' + (H - 6 - v / mx * (H - 16))).join(' ');
+  const row = (n, k, c) => '<tr><td>' + n + '</td><td>' + a.by[k].length + '</td><td>' + (a.by[k].length ? (a.avg[k] / 1000).toFixed(1) + ' s' : '–') + '</td></tr>';
+  $('anBody').innerHTML =
+    '<div class="info" style="margin:4px 0">' + (DIFFS[h.diff] ? DIFFS[h.diff].label : h.diff) + ' · ' + (h.won ? 'wygrana' : 'przegrana') + ' · ' + fmt(h.ms || a.total) + ' · rywal ' + esc(h.opp) + '</div>'
+    + '<div style="margin-top:8px"><b>Tempo (wypełnione pola w czasie)</b></div>'
+    + '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="background:var(--panel2);border-radius:8px"><path d="' + path(a.opp) + '" fill="none" stroke="#e5534b" stroke-width="2"/><path d="' + path(a.mine) + '" fill="none" stroke="#81b64c" stroke-width="3"/></svg>'
+    + '<div class="info"><span style="color:#81b64c">■</span> Ty &nbsp; <span style="color:#e5534b">■</span> rywal</div>'
+    + '<div class="info" style="margin-top:8px">Poprawne ruchy: <b>' + a.ok + '</b> · błędne próby: <b>' + a.wrong + '</b> · pierwszy ruch po <b>' + (a.first / 1000).toFixed(1) + ' s</b></div>'
+    + '<div style="margin-top:8px"><b>Jak rozwiązywałeś</b></div><table style="width:100%;font-size:14px"><tr><th align="left">Rodzaj ruchu</th><th>Ile</th><th>Średni czas</th></tr>'
+    + row('Jedyna możliwość', 'naked') + row('Ukryta pojedyncza', 'hidden') + row('Bez oczywistej pewności', 'adv') + '</table>'
+    + '<div style="margin-top:8px"><b>Najwolniejsze ruchy</b></div>' + (a.slow.map(c => '<div class="info">Pole R' + ((c.idx / 9 | 0) + 1) + 'C' + (c.idx % 9 + 1) + ' (cyfra ' + c.v + '): ' + (c.dt / 1000).toFixed(1) + ' s po poprzednim ruchu</div>').join('') || '<div class="info">–</div>')
+    + '<div style="margin-top:10px"><b>💡 Wskazówki</b></div>' + a.tips.map(t => '<div class="info" style="margin:6px 0">' + esc(t[0]) + ' <a href="' + t[1] + '" target="_blank" style="color:var(--green)">Zobacz lekcję</a></div>').join('');
+  $('hbox').classList.add('hidden'); $('anBox').classList.remove('hidden');
+}
+$('hAnalyze').onclick = () => hCur && openAnalysis(hCur);
+$('anClose').onclick = () => $('anBox').classList.add('hidden');
 
 // ---------- kluby ----------
 async function capi(path, body){
