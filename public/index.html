@@ -98,6 +98,7 @@ td,th{padding:6px 4px;text-align:left;font-size:15px}
 th{color:var(--muted);font-weight:500}
 tr:nth-child(even) td{background:rgba(127,127,127,.08)}
 .hidden{display:none!important}
+#modeVideo:not(.hidden){display:inline-block}
 .center{text-align:center}
 .pulse{animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.4}}
@@ -117,16 +118,25 @@ tr:nth-child(even) td{background:rgba(127,127,127,.08)}
 .prog.opp div{background:var(--red)}
 #timer{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;min-width:90px;text-align:center}
 #oppnote{color:var(--gold);font-size:13px;min-height:18px;margin-bottom:4px}
-.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;line-height:1;padding:.1em}
-.fr-silver{box-shadow:0 0 0 .05em #c0c7d0}.fr-gold{box-shadow:0 0 0 .05em #f0b429,0 0 .25em #f0b429}
-.fr-diamond{box-shadow:0 0 0 .05em #5ad1ff,0 0 .35em #5ad1ff;background:rgba(90,209,255,.12)}
-.fr-flame{box-shadow:0 0 0 .05em #ff7a1a,0 0 .3em #ff4d00}.fr-collector{box-shadow:0 0 0 .05em #a78bfa,0 0 .25em #a78bfa}
-.fr-ambassador{box-shadow:0 0 0 .05em #34d399,0 0 .25em #34d399}.fr-champion{box-shadow:0 0 0 .06em #ffd700,0 0 .4em #ffd700;background:rgba(255,215,0,.15)}
-.fr-supporter{box-shadow:0 0 0 .05em #ff5fa2,0 0 .3em #ff5fa2}
+.av{position:relative;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;line-height:1;padding:.14em;isolation:isolate;aspect-ratio:1/1}
+.av img.avimg{width:1em;height:1em;border-radius:50%;object-fit:cover;display:block}
+.av[class*=fr-]::before{content:"";position:absolute;inset:-.05em;border-radius:50%;padding:.07em;background:var(--ring);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;z-index:1}
+.av[class*=fr-]::after{content:"";position:absolute;inset:-.02em;border-radius:50%;box-shadow:0 0 .28em var(--glow,transparent);pointer-events:none;z-index:-1}
+.fr-silver{--ring:conic-gradient(from 30deg,#f4f6f8,#8e98a6,#e3e8ee,#7a8493,#f4f6f8);--glow:#c0c7d055}
+.fr-gold{--ring:conic-gradient(from 0deg,#fff1b8,#f0b429,#b37a00,#f0b429,#fff1b8);--glow:#f0b429aa}
+.fr-diamond{--ring:conic-gradient(#b9f0ff,#5ad1ff,#9a7cff,#5ad1ff,#b9f0ff);--glow:#5ad1ffcc;background:rgba(90,209,255,.12)}
+.fr-flame{--ring:conic-gradient(#ffd24a,#ff7a1a,#ff2d00,#ff7a1a,#ffd24a);--glow:#ff4d00cc}
+.fr-collector{--ring:conic-gradient(#d8c8ff,#a78bfa,#6d4bd8,#a78bfa,#d8c8ff);--glow:#a78bfaaa}
+.fr-ambassador{--ring:conic-gradient(#b4f5d8,#34d399,#0f9b6b,#34d399,#b4f5d8);--glow:#34d399aa}
+.fr-champion{--ring:conic-gradient(#fff6c4,#ffd700,#ff9f1a,#ffd700,#fff6c4);--glow:#ffd700dd;background:rgba(255,215,0,.15)}
+.fr-supporter{--ring:conic-gradient(#ffc2dc,#ff5fa2,#c2185b,#ff5fa2,#ffc2dc);--glow:#ff5fa2cc}
+@keyframes frspin{to{transform:rotate(360deg)}}
+.fr-diamond::before,.fr-flame::before,.fr-champion::before,.fr-supporter::before{animation:frspin 6s linear infinite}
+@media (prefers-reduced-motion:reduce){.av[class*=fr-]::before{animation:none!important}}
 .frp{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.frp button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;padding:6px 8px;min-width:64px}
 .frp button .av{font-size:26px}.frp button.lock{opacity:.5}.frp button.on{outline:2px solid var(--green)}
-#live .lg{display:flex;align-items:center;gap:10px;background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0}
-#live .lg .cm{flex:1;min-width:0}
+#live .lg{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0}
+#live .lg .cm{flex:1 1 160px;min-width:0;word-break:break-word}#live .lg button{width:auto;flex:none;margin:0;padding:8px 14px;font-size:14px;white-space:nowrap}
 .wcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
 .wn{font-weight:700;text-align:center;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wbar{height:8px;border-radius:4px;background:var(--panel2);margin:4px 0 6px;overflow:hidden}.wbar i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
@@ -179,8 +189,8 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
 .rg{display:grid;grid-template-columns:repeat(9,1fr);aspect-ratio:1/1;border:2px solid var(--b-frame);background:var(--b-frame);margin-top:4px}
 .rg .rc{display:flex;align-items:center;justify-content:center;background:var(--b-cell);color:var(--b-user);font-weight:600;font-size:clamp(9px,2.8vw,14px);border:.5px solid var(--b-thin)}
 .rg .rc.g{color:var(--b-given);font-weight:800}.rg .rc.w{background:var(--b-bad)}.rg .rc.br{border-right:2px solid var(--b-thick)}.rg .rc.bb{border-bottom:2px solid var(--b-thick)}
-.club{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line,#4a474333)}.club:last-child{border:0}
-.club .ce{font-size:28px}.club .cm{flex:1;min-width:0}.club button{margin:0;padding:6px 10px;font-size:13px}
+.club{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 0;border-bottom:1px solid var(--line,#4a474333)}.club:last-child{border:0}
+.club .ce{font-size:28px}.club .cm{flex:1 1 150px;min-width:0;word-break:break-word}.club button{margin:0;padding:6px 10px;font-size:13px;width:auto;flex:none;white-space:nowrap}.club .tg{color:var(--muted);font-weight:400}.cbs{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .tg{color:var(--muted);font-size:12px;font-weight:700}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:40;padding:16px}
 .modal .card{width:100%;max-width:420px;margin:0}
@@ -229,7 +239,6 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
       <button class="sec small" id="frBtn">👥 Znajomi</button>
       <button class="sec small" id="clBtn">🛡 Kluby</button>
       <button class="sec small" id="lvBtn">👁 Na żywo</button>
-      <a href="/lekcje" style="flex:1;cursor:pointer;border-radius:10px;font-size:14px;font-weight:700;padding:10px;background:var(--panel2);color:var(--text);margin-top:10px;text-decoration:none;text-align:center;box-sizing:border-box">📚 Lekcje</a>
     </div>
 
     <!-- logowanie / rejestracja -->
@@ -258,7 +267,8 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
       <table id="lb"><tr><td class="sub">Ładowanie…</td></tr></table>
       <div class="info" id="prevSeason" style="margin-top:8px"></div>
     </div>
-    <div class="row" style="margin-bottom:10px"><button class="sec small" id="rulesBtn">❓ Jak grać</button><button class="sec small" id="repBtn">💡 Pomysł / błąd</button><button class="sec small" id="supBtn">💖 Wspieram</button></div>
+    <div class="card" id="shCard"><b>🔗 Link do zaproszenia</b><input type="text" id="shLink" readonly style="margin-top:8px;font-size:14px" onclick="this.select()"><div class="row"><button class="sec small" id="shCopy">📋 Kopiuj link</button><button class="sec small hidden" id="shShare">📤 Udostępnij</button></div></div>
+    <div class="row" style="margin-bottom:10px"><button class="sec small" id="rulesBtn">📚 Lekcje</button><button class="sec small" id="repBtn">💡 Pomysł / błąd</button><button class="sec small" id="supBtn">💖 Wspieram</button></div>
       <div class="row" id="socRow" style="margin-bottom:10px"></div><div id="adHub"></div>
     <div class="row" style="margin-bottom:10px"><button class="sec small" id="chgBtn">📰 Co nowego</button><a href="/regulamin.html" style="font-size:12px;color:var(--muted);align-self:center;margin-left:8px">Regulamin</a><a href="/prywatnosc.html" style="font-size:12px;color:var(--muted);align-self:center;margin-left:8px">Prywatność</a></div>
       <div class="card" style="color:var(--muted);font-size:14px">
@@ -271,6 +281,7 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
     <button class="sec small" id="mBack" style="width:auto;margin:0 0 6px;padding:8px 14px">← Wszystkie tryby</button>
     <h1 id="modeTitle" style="margin-top:8px"></h1>
     <p class="sub" id="modeInfo" style="margin-bottom:14px"></p>
+    <a id="modeVideo" class="hidden" target="_blank" rel="noopener" style="margin:-6px 0 12px;font-weight:700;color:var(--green)">🎬 Zobacz film instruktażowy</a>
     <div class="card">
       <b>Poziom trudności</b>
       <div class="seg" id="diffSeg"></div>
@@ -418,6 +429,8 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
     <div class="wcols"><div><div class="wn" id="wN0"></div><div class="wbar"><i id="wB0"></i></div><div id="wG0" class="mb"></div></div>
       <div><div class="wn" id="wN1"></div><div class="wbar"><i id="wB1"></i></div><div id="wG1" class="mb"></div></div></div>
     <div class="info" id="wRes" style="text-align:center;font-weight:700;font-size:18px;margin:10px 0"></div>
+    <button id="wSolo">🧩 Zagraj własną planszę (bez nagród)</button>
+    <div class="info" style="text-align:center;margin-top:4px">Ta sama trudność, własna plansza tylko dla zabawy – nie liczy się do rankingu.</div>
     <button class="sec" id="wBack">← Wróć do listy</button>
   </div>
   <div id="clubs" class="hidden">
@@ -484,6 +497,8 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
 <div id="editBox" class="modal hidden"><div class="card" style="max-width:420px;max-height:90vh;overflow:auto">
   <b>✏️ Edytuj profil</b>
   <div class="info">Awatar</div><div class="avs" id="edAv"></div>
+  <div class="row" style="margin:6px 0"><button class="sec small" id="edPhotoBtn">📷 Własne zdjęcie</button><button class="sec small hidden" id="edPhotoDel">🗑 Usuń zdjęcie</button></div><input type="file" id="edPhotoFile" accept="image/*" class="hidden">
+  <div class="info" style="font-size:12px">Zdjęcie jest przycinane do kwadratu i zmniejszane (max ok. 28 KB). Bez treści obraźliwych i cudzych wizerunków – moderacja może je usunąć.</div>
   <div class="info" style="margin-top:10px">Ramka awatara (odblokowujesz ją w grze)</div><div class="frp" id="edFr"></div>
   <div class="info" style="margin-top:10px">Opis (do 120 znaków, bez linków i numerów)</div>
   <textarea id="edBio" maxlength="120" rows="2" style="width:100%;box-sizing:border-box"></textarea>
@@ -585,7 +600,10 @@ const reducedMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motio
 let settings = Object.assign({ theme: 'auto', board: 'paper', sound: true, anim: !reducedMotion, preview: true, emotes: true },
   (() => { try { return JSON.parse(store.get('settings') || '{}'); } catch { return {}; } })());
 let FRAMES = [], BOARDS = [];
-const avh = (a, f) => f ? '<span class="av fr-' + esc(f) + '">' + esc(a) + '</span>' : esc(a);
+const avh = (a, f, n, pv) => {
+  const inner = pv && n ? '<img class="avimg" alt="" loading="lazy" src="/api/photo/' + encodeURIComponent(n) + '?v=' + (+pv || 0) + '">' : esc(a);
+  return f ? '<span class="av fr-' + esc(f) + '">' + inner + '</span>' : pv && n ? '<span class="av">' + inner + '</span>' : inner;
+};
 function saveSettings(){ store.set('settings', JSON.stringify(settings)); }
 function applyTheme(){
   const lightPref = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
@@ -708,7 +726,7 @@ function showAnnounce(m){
   annT = setTimeout(() => el.classList.add('hidden'), Math.min(m.until - Date.now(), 2147e6));
 }
 $('warnOk').onclick = () => { $('warnBox').classList.add('hidden'); if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'warnack' })); };
-$('rulesBtn').onclick = () => nav('/zasady');
+$('rulesBtn').onclick = () => { location.href = window.LANG === 'en' ? '/en/lessons' : '/lekcje'; };
 $('chgBtn').onclick = () => nav('/zmiany');
 $('chgBack').onclick = () => nav('/');
 async function loadChanges(){
@@ -719,8 +737,10 @@ async function loadChanges(){
       + '<ul style="margin:8px 0 0;padding-left:18px">' + e.items.map(x => '<li class="info" style="font-size:14px">' + esc(x) + '</li>').join('') + '</ul></div>').join('') || '<div class="card info">Brak wpisów.</div>';
   } catch { box.innerHTML = '<div class="card info">Nie udało się wczytać listy zmian.</div>'; }
 }
+var VIDEOS = {};
 fetch('/api/texts').then(r => r.json()).then(t => {                // opisy ustawiane przez właściciela
   if (t.modes) for (const k in t.modes) if (MODES[k]) MODES[k].info = t.modes[k];
+  VIDEOS = t.videos || {};
   if (t.hub){ $('hubNote').textContent = t.hub; $('hubNote').classList.remove('hidden'); }
   try { renderMode(); } catch {}
 }).catch(() => {});
@@ -964,12 +984,26 @@ function renderMe(){
   $('profBtn').classList.toggle('hidden', guest); $('clBtn').classList.toggle('hidden', guest);
   updateFrBtn();
   renderMode();
+  shareLinkUpd();
 }
+function myShareLink(){ return location.origin + (me && !me.guest ? '/?ref=' + encodeURIComponent(me.name) : '/'); }
+function shareLinkUpd(){ const el = $('shLink'); if (el) el.value = myShareLink(); }
+async function copyLink(loud){
+  const link = myShareLink();
+  try { await navigator.clipboard.writeText(link); if (loud) toast('Link skopiowany!'); return true; }
+  catch { if (loud) prompt('Skopiuj link:', link); return false; }
+}
+shareLinkUpd();
+$('shCopy').onclick = () => copyLink(true);
+if (navigator.share){ $('shShare').classList.remove('hidden'); $('shShare').onclick = () => navigator.share({ title: 'Sudoku Duel', text: 'Zagraj ze mną w Sudoku Duel – pojedynki sudoku na czas!', url: myShareLink() }).catch(() => {}); }
+// cicho kopiujemy link przy pierwszym dotknięciu strony (przeglądarki wymagają gestu użytkownika)
+(function(){ let done = false; const f = () => { if (done) return; done = true; document.removeEventListener('pointerdown', f, true); copyLink(false); }; document.addEventListener('pointerdown', f, true); })();
 function renderMode(){
   const special = gmode !== 'classic';
   if (special && DIFFS[curDiff].blind) curDiff = 'hard';          // Hardcore tylko w klasycznej
   $('modeTitle').textContent = MODES[gmode].label;
   $('modeInfo').textContent = MODES[gmode].info;
+  const mv = $('modeVideo'); if (VIDEOS[gmode]){ mv.href = VIDEOS[gmode]; mv.classList.remove('hidden'); } else mv.classList.add('hidden');
   $('diffSeg').innerHTML = '';
   for (const d of Object.keys(DIFFS)){
     const b = document.createElement('button'); b.textContent = DIFFS[d].label; b.className = d === curDiff ? 'on' : '';
@@ -1039,7 +1073,7 @@ async function loadLb(){
     const bd = b => b ? b.map((n, k) => n ? '<span class="bdg">' + MEDAL[k] + (n > 1 ? '×' + n : '') + '</span>' : '').join('') : '';
     $('lb').innerHTML = d.length
       ? '<tr><th>#</th><th>Gracz</th><th>Elo</th><th>W/L</th></tr>' + d.map((u,i) =>
-          `<tr><td>${i+1}</td><td>${rankOf(u.elo).icon} ${avh(u.avatar || '', u.frame)} <span class="pl" data-n="${esc(u.name)}">${esc(u.name)}</span>${u.sup ? ' 💖' : ''}${u.tag ? ' <span class="tg">[' + esc(u.tag) + ']</span>' : ''} ${bd(u.badges)}</td><td>${u.elo}</td><td>${u.wins}/${u.losses}</td></tr>`).join('')
+          `<tr><td>${i+1}</td><td>${rankOf(u.elo).icon} ${avh(u.avatar || '', u.frame, u.name, u.pv)} <span class="pl" data-n="${esc(u.name)}">${esc(u.name)}</span>${u.sup ? ' 💖' : ''}${u.tag ? ' <span class="tg">[' + esc(u.tag) + ']</span>' : ''} ${bd(u.badges)}</td><td>${u.elo}</td><td>${u.wins}/${u.losses}</td></tr>`).join('')
       : '<tr><td class="sub">Nikt jeszcze nie zagrał w tym sezonie rankingowo. Bądź pierwszy!</td></tr>';
     $('lb').querySelectorAll('.pl').forEach(x => x.onclick = () => openPlayer(x.dataset.n));
   } catch {}
@@ -1847,7 +1881,7 @@ function achGrid(el, owned, opt = {}){
 function renderProfHead(){
   const pr = prof.profile || { bio:'', avatar:'🙂', showcase:[] }, owned = prof.ach || {};
   const sc = (pr.showcase || []).map(id => achOf(id)).filter(Boolean).map(a => '<span title="' + esc(a.name) + '" style="font-size:22px;margin-right:4px">' + a.icon + '</span>').join('');
-  $('pHead').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + avh(pr.avatar, ((prof.cos || {}).frames || []).includes(pr.frame) ? pr.frame : '') + '</div><div style="flex:1;min-width:0"><b style="font-size:18px">' + esc(prof.name) + '</b>' + (me && me.sup ? ' 💖' : '') + ' ' + sc
+  $('pHead').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + avh(pr.avatar, ((prof.cos || {}).frames || []).includes(pr.frame) ? pr.frame : '', prof.name, prof.pv) + '</div><div style="flex:1;min-width:0"><b style="font-size:18px">' + esc(prof.name) + '</b>' + (me && me.sup ? ' 💖' : '') + ' ' + sc
     + '<div class="info" style="font-size:14px">' + (pr.bio ? esc(pr.bio) : 'Brak opisu – dodaj coś o sobie.') + '</div>'
     + '<div class="info">🔥 Seria Zagadki dnia: <b>' + (prof.streak || 0) + '</b> (rekord ' + (prof.bestStreak || 0) + ')</div></div></div><button class="sec small" id="pEdit">✏️ Edytuj profil</button>';
   $('pEdit').onclick = openEdit;
@@ -1878,8 +1912,32 @@ function openEdit(){
     [{ id: '', name: 'Brak' }].concat(FRAMES).forEach(f => { const ok = !f.id || un.includes(f.id), b = document.createElement('button'); b.className = (ok ? '' : 'lock ') + (edFrame === f.id ? 'on' : '');
       b.innerHTML = avh(edAv, f.id) + '<span>' + (ok ? '' : '🔒 ') + esc(f.name) + '</span>'; b.title = f.desc || '';
       b.onclick = () => { if (!ok) { $('edMsg').textContent = '🔒 ' + f.desc; return; } edFrame = f.id; $('edMsg').textContent = ''; drawFr(); }; box.appendChild(b); }); };
-  drawAv(); drawFr(); drawSh(); $('editBox').classList.remove('hidden');
+  drawAv(); drawFr(); drawSh(); $('edPhotoDel').classList.toggle('hidden', !prof.pv); $('editBox').classList.remove('hidden');
 }
+async function photoToData(file){
+  const img = await new Promise((ok, no) => { const u = URL.createObjectURL(file), i = new Image(); i.onload = () => { URL.revokeObjectURL(u); ok(i); }; i.onerror = () => { URL.revokeObjectURL(u); no(new Error('Nie da się otworzyć tego pliku jako obrazu.')); }; i.src = u; });
+  const side = Math.min(img.width, img.height), sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+  for (const px of [160, 128, 96]) for (const q of [0.85, 0.7, 0.55, 0.4]) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = px; const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, px, px); x.drawImage(img, sx, sy, side, side, 0, 0, px, px);
+    const d = cv.toDataURL('image/jpeg', q); if (d.length * 0.75 <= 27000) return d;
+  }
+  throw new Error('Nie udało się zmniejszyć zdjęcia – wybierz inne.');
+}
+$('edPhotoBtn').onclick = () => $('edPhotoFile').click();
+$('edPhotoFile').onchange = async () => {
+  const f = $('edPhotoFile').files[0]; $('edPhotoFile').value = ''; if (!f) return;
+  if (!/^image\//.test(f.type) || f.size > 25e6) { $('edMsg').textContent = 'Wybierz zdjęcie (JPG, PNG, WebP) do 25 MB.'; return; }
+  try {
+    $('edMsg').textContent = 'Przetwarzam…'; const data = await photoToData(f);
+    const r = await fetch('/api/me/photo', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ token: store.get('token'), data }) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Błąd');
+    prof.pv = d.pv; $('edPhotoDel').classList.remove('hidden'); $('edMsg').textContent = 'Zdjęcie zapisane ✔'; renderProfHead(); loadLb();
+  } catch (e) { $('edMsg').textContent = e.message; }
+};
+$('edPhotoDel').onclick = async () => {
+  try { const r = await fetch('/api/me/photo', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ token: store.get('token'), remove: true }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Błąd');
+    prof.pv = 0; $('edPhotoDel').classList.add('hidden'); $('edMsg').textContent = 'Zdjęcie usunięte.'; renderProfHead(); loadLb(); } catch (e) { $('edMsg').textContent = e.message; }
+};
 $('edCancel').onclick = () => $('editBox').classList.add('hidden');
 $('edSave').onclick = async () => {
   try {
@@ -1895,7 +1953,7 @@ async function openPlayer(name){
     if (d.guest){ $('plBody').innerHTML = '<b>' + esc(d.name) + '</b><div class="info">Gość – brak profilu.</div>'; return; }
     const sc = (d.showcase || []).map(id => achOf(id)).filter(Boolean).map(a => '<span title="' + esc(a.name) + '" style="font-size:22px;margin-right:4px">' + a.icon + '</span>').join('');
     const tiles = Object.keys(DIFFS).map(k => { const s = d.stats[k], g = s.wins + s.losses; return '<div class="stat"><div class="info">' + DIFFS[k].label + '</div><b>' + rankOf(s.elo).icon + ' ' + s.elo + '</b><div class="info">' + s.wins + 'W / ' + s.losses + 'P' + (g ? '' : ' (brak gier)') + '</div></div>'; }).join('');
-    $('plBody').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + avh(d.avatar, d.frame) + '</div><div><b style="font-size:18px">' + esc(d.name) + '</b>' + (d.sup ? ' 💖' : '') + ' ' + sc
+    $('plBody').innerHTML = '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:46px">' + avh(d.avatar, d.frame, d.name, d.pv) + '</div><div><b style="font-size:18px">' + esc(d.name) + '</b>' + (d.sup ? ' 💖' : '') + ' ' + sc
       + '<div class="info" style="font-size:14px">' + (d.bio ? esc(d.bio) : '') + '</div>' + (d.club ? '<div class="info">' + esc(d.club.emoji || '🛡️') + ' ' + esc(d.club.name) + ' <span class="tg">[' + esc(d.club.tag) + ']</span></div>' : '') + '</div></div>'
       + '<div class="info" style="margin-top:8px">🏆 Osiągnięcia: <b>' + d.achCount + '</b> · 🔥 Seria dzienna: <b>' + d.streak + '</b> (rekord ' + d.bestStreak + ')' + (d.medals.some(x => x) ? ' · ' + d.medals.map((n, k) => n ? MEDAL[k] + '×' + n : '').filter(Boolean).join(' ') : '') + '</div>'
       + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">' + tiles + '</div>'
@@ -2037,7 +2095,7 @@ async function capi(path, body){
 }
 let clEmoji = '🛡️', clMineData = null;
 function clubBody(c, manage){
-  const rows = c.rows.map(m => '<tr><td>' + esc(m.avatar) + ' ' + (m.owner ? '👑 ' : '') + '<span class="pl" data-n="' + esc(m.name) + '">' + esc(m.name) + '</span>' + (m.online ? ' <span style="color:var(--green)">●</span>' : '') + '</td><td>' + rankOf(m.elo).icon + ' ' + m.elo + '</td><td>' + m.weekly + '</td>'
+  const rows = c.rows.map(m => '<tr><td>' + avh(m.avatar, '', m.name, m.pv) + ' ' + (m.owner ? '👑 ' : '') + '<span class="pl" data-n="' + esc(m.name) + '">' + esc(m.name) + '</span>' + (m.online ? ' <span style="color:var(--green)">●</span>' : '') + '</td><td>' + rankOf(m.elo).icon + ' ' + m.elo + '</td><td>' + m.weekly + '</td>'
     + (manage && !m.owner ? '<td><button class="sec small" data-kick="' + m.id + '" style="margin:0;padding:4px 8px">Wyrzuć</button></td>' : '') + '</tr>').join('');
   return '<div style="display:flex;gap:10px;align-items:center"><div style="font-size:40px">' + esc(c.emoji) + '</div><div style="flex:1;min-width:0"><b style="font-size:18px">' + esc(c.name) + '</b> <span class="tg">[' + esc(c.tag) + ']</span>'
     + '<div class="info">' + (c.desc ? esc(c.desc) : 'Brak opisu') + '</div></div></div>'
@@ -2084,7 +2142,7 @@ function renderClubs(d){
   d.top.forEach((c, i) => {
     const row = document.createElement('div'); row.className = 'club';
     row.innerHTML = '<div class="ce">' + esc(c.emoji) + '</div><div class="cm"><b>' + (i + 1) + '. ' + esc(c.name) + '</b> <span class="tg">[' + esc(c.tag) + ']</span><div class="info">👥 ' + c.members + '/' + c.max + ' · 🏆 ' + c.weekly + ' · Elo ' + c.avgElo + '</div></div>'
-      + '<button class="sec" data-v="1">Zobacz</button>' + (!mine && !d.guest ? '<button data-j="1">Dołącz</button>' : '') + (mine && mine.owner && c.id !== mine.id && (!mine.war || mine.war.status === 'done') ? '<button class="sec" data-w="1">⚔ Wyzwij</button>' : '');
+      + '<div class="cbs"><button class="sec" data-v="1">Zobacz</button>' + (!mine && !d.guest ? '<button data-j="1">Dołącz</button>' : '') + (mine && mine.owner && c.id !== mine.id && (!mine.war || mine.war.status === 'done') ? '<button class="sec" data-w="1">⚔ Wyzwij</button>' : '') + '</div>';
     row.querySelector('[data-v]').onclick = async () => { try { const full = await capi('get', { id: c.id }); $('plBody').innerHTML = clubBody(full, false); bindPl($('plBody')); $('plBox').classList.remove('hidden'); } catch (e) { $('clMsg').textContent = e.message; } };
     const wb = row.querySelector('[data-w]'); if (wb) wb.onclick = async () => {
       const hh = prompt('Wyzwać klub ' + c.name + ' na wojnę?\nPodaj czas trwania w godzinach: 24, 48 lub 72', '48'); if (!hh) return;
@@ -2107,6 +2165,7 @@ $('clMake').onclick = async () => {
 $('lvBtn').onclick = () => { show('live'); tx({ type:'live' }); };
 $('lvRefresh').onclick = () => tx({ type:'live' });
 $('lvBack').onclick = () => nav('/');
+$('wSolo').onclick = () => { const d = wSnap && DIFFS[wSnap.diff] ? wSnap.diff : curDiff; tx({ type:'unwatch' }); wSnap = null; startSolo(d); };
 $('wBack').onclick = () => { tx({ type:'unwatch' }); wSnap = null; show('live'); tx({ type:'live' }); };
 $('clBack').onclick = () => nav('/');
 $('clBtn').onclick = () => nav('/kluby');

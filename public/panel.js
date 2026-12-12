@@ -108,9 +108,9 @@ async function loadFeedback(){
 }
 
 // ---------- lista kont ----------
-let accPage = 0, accQ = '', accGuests = true;
+let accPage = 0, accQ = '', accView = 'accounts';
 async function loadAcc(){
-  let d; try { d = await api('players?q=' + encodeURIComponent(accQ) + '&page=' + accPage + '&guests=' + (accGuests ? 1 : 0)); } catch (e) { $('accList').textContent = e.message; return; }
+  let d; try { d = await api('players?q=' + encodeURIComponent(accQ) + '&page=' + accPage + '&view=' + accView); } catch (e) { $('accList').textContent = e.message; return; }
   const pages = Math.max(1, Math.ceil(d.total / d.per));
   $('accList').innerHTML = '<div class="muted" style="margin-bottom:6px">Konta: ' + d.total + ' · strona ' + (d.page + 1) + ' z ' + pages + '</div>'
     + '<table><tr><th>Gracz</th><th>Ostatnie IP</th><th>Ostatnio</th></tr>' + d.rows.map(r => '<tr data-id="' + r.id + '" style="cursor:pointer"><td>' + (r.online ? '<span style="color:#81b64c">●</span> ' : '') + esc(r.name) + (r.guest ? ' <span class="tag">gość</span>' : '') + (r.banned ? ' <span class="tag red">ban</span>' : '') + (r.supporter ? ' 💖' : '') + '</td><td>' + esc(r.ip || '–') + '</td><td>' + fmtT(r.lastSeen) + '</td></tr>').join('') + '</table>'
@@ -134,7 +134,7 @@ async function accDetail(id){
 }
 let accT = 0;
 $('accQ').oninput = () => { clearTimeout(accT); accT = setTimeout(() => { accQ = $('accQ').value.trim(); accPage = 0; loadAcc(); }, 300); };
-$('accG').onchange = () => { accGuests = $('accG').checked; accPage = 0; loadAcc(); };
+$('accV').onchange = () => { accView = $('accV').value; accPage = 0; loadAcc(); };
 
 async function loadClubs(){
   let list; try { list = await api('clubs'); } catch (e) { $('clubList').textContent = e.message; return; }
@@ -192,7 +192,7 @@ function initOwner(){
   <h2>🧑‍💼 Gracz (pełna karta)</h2><div class="card"><input type="text" id="opName" placeholder="Nick gracza"><div class="row"><button class="sec" id="opGo">Szukaj</button></div><div id="opRes" style="margin-top:10px"></div></div>
   <h2>📰 Lista zmian („Co nowego”)</h2><div class="card"><div class="muted">Jeden wpis na blok: pierwsza linia = nagłówek (np. <code>9.1 | 2026-11-09 | Tytuł</code>), kolejne linie = punkty. Bloki oddziel pustą linią.</div><textarea id="clText" rows="10"></textarea><div class="row"><button id="clSave">Zapisz</button></div></div>
   <h2>✏️ Opisy w grze</h2><div class="card"><div class="muted">Napis na stronie głównej (puste = brak) i opisy trybów widoczne na stronach trybów.</div><input type="text" id="txHub" maxlength="200" placeholder="Napis na stronie głównej" style="margin-top:8px">
-    ${Object.entries(OMODES).map(([k, n]) => `<label class="muted" style="display:block;margin-top:8px">${n}</label><textarea id="tx_${k}" rows="2" maxlength="400" placeholder="Domyślny opis"></textarea>`).join('')}<div class="row"><button id="txSave">Zapisz opisy</button></div></div>
+    ${Object.entries(OMODES).map(([k, n]) => `<label class="muted" style="display:block;margin-top:8px">${n}</label><textarea id="tx_${k}" rows="2" maxlength="400" placeholder="Domyślny opis"></textarea><input type="text" id="tv_${k}" maxlength="300" placeholder="Link do filmu instruktażowego (https://…, puste = brak)" style="margin-top:4px">`).join('')}<div class="row"><button id="txSave">Zapisz opisy</button></div></div>
 
   <h2>🌐 Media, wsparcie i reklamy</h2><div class="card">
     <div class="muted">Linki do Twoich mediów (tylko https://, puste = ukryte). Pokażą się na stronie głównej.</div>
@@ -216,7 +216,7 @@ function initOwner(){
   <h2>⚠️ Strefa niebezpieczna</h2><div class="card"><b>Reset rankingu</b><div class="muted">Wszyscy rejestrowani wracają do 1000 Elo. Top 3 trafia do historii sezonów.</div>
     <select id="rrDiff"><option value="all">Wszystkie poziomy</option>${Object.entries(DIFFN).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
     <div class="row"><button class="red" id="rrGo">Zresetuj ranking</button></div></div>
-  <h2>🧾 Dziennik zmian (kto co zrobił)</h2><div class="card"><div class="row" style="margin:0 0 8px"><button class="sec" id="auRefresh">Odśwież</button></div><table id="auTab"></table></div>`;
+  <h2>🧾 Dziennik zmian (kto co zrobił)</h2><div class="card"><div class="row" style="margin:0 0 8px"><select id="auAct"><option value="">Wszystkie akcje</option></select><input type="text" id="auQ" placeholder="Szukaj w szczegółach…" style="margin-top:0"><button class="sec" id="auRefresh" style="width:auto">Odśwież</button></div><div style="max-height:340px;overflow:auto"><table id="auTab"></table></div><div class="muted" id="auInfo" style="margin-top:6px"></div><button class="sec" id="auMore">Pokaż więcej</button></div>`;
 
   loadStats = async () => {
     try {
@@ -297,8 +297,8 @@ function initOwner(){
   $('clSave').onclick = async () => { try { const r = await oapi('changelog', { entries: clFromText($('clText').value) }); $('clText').value = clToText(r); alert('Zapisano (' + r.length + ' wpisów).'); } catch (e) { oerr(e); } };
 
   // --- opisy ---
-  fetch('/api/texts').then(r => r.json()).then(t => { $('txHub').value = t.hub || ''; for (const k in OMODES) $('tx_' + k).value = (t.modes || {})[k] || ''; });
-  $('txSave').onclick = async () => { const modes = {}; for (const k in OMODES) modes[k] = $('tx_' + k).value.trim(); try { await oapi('texts', { hub: $('txHub').value.trim(), modes }); alert('Zapisano. Gracze zobaczą zmiany po odświeżeniu strony.'); } catch (e) { oerr(e); } };
+  fetch('/api/texts').then(r => r.json()).then(t => { $('txHub').value = t.hub || ''; for (const k in OMODES){ $('tx_' + k).value = (t.modes || {})[k] || ''; $('tv_' + k).value = (t.videos || {})[k] || ''; } });
+  $('txSave').onclick = async () => { const modes = {}, videos = {}; for (const k in OMODES){ modes[k] = $('tx_' + k).value.trim(); videos[k] = $('tv_' + k).value.trim(); } try { await oapi('texts', { hub: $('txHub').value.trim(), modes, videos }); alert('Zapisano. Gracze zobaczą zmiany po odświeżeniu strony.'); } catch (e) { oerr(e); } };
 
 
   // --- media, wsparcie, reklamy ---
@@ -324,7 +324,16 @@ function initOwner(){
   $('rrGo').onclick = async () => { const d = $('rrDiff').value; const c = prompt('Reset rankingu (' + (d === 'all' ? 'wszystkie poziomy' : DIFFN[d]) + ') NIE da się cofnąć. Wpisz RESET, aby potwierdzić:'); if (c === null) return; try { await oapi('reset_ranking', { diff: d, confirm: c }); alert('Ranking zresetowany.'); loadStats(); } catch (e) { oerr(e); } };
 
   // --- dziennik ---
-  const loadAudit = async () => { try { const a = await oapi('audit'); $('auTab').innerHTML = a.length ? '<tr><th>Kiedy</th><th>Rola</th><th>Akcja</th><th>Szczegóły</th></tr>' + a.slice(0, 100).map(x => '<tr><td>' + fmtT(x.at) + '</td><td>' + esc(x.role) + '</td><td>' + esc(x.action) + '</td><td>' + esc(x.detail) + '</td></tr>').join('') : '<tr><td class="muted">Brak wpisów.</td></tr>'; } catch (e) { $('auTab').innerHTML = '<tr><td>' + esc(e.message) + '</td></tr>'; } };
+  let auAll = [], auN = 20;
+  const auDraw = () => {
+    const act = $('auAct').value, q = $('auQ').value.trim().toLowerCase();
+    const rows = auAll.filter(x => (!act || x.action === act) && (!q || (x.detail || '').toLowerCase().includes(q) || (x.role || '').toLowerCase().includes(q)));
+    $('auTab').innerHTML = rows.length ? '<tr><th>Kiedy</th><th>Akcja</th><th>Szczegóły</th></tr>' + rows.slice(0, auN).map(x => '<tr><td style="white-space:nowrap;font-size:12px">' + fmtT(x.at) + '<br><span class="muted">' + esc(x.role) + '</span></td><td>' + esc(x.action) + '</td><td style="word-break:break-word;font-size:13px">' + esc(x.detail) + '</td></tr>').join('') : '<tr><td class="muted">Brak wpisów.</td></tr>';
+    $('auInfo').textContent = 'Pokazano ' + Math.min(auN, rows.length) + ' z ' + rows.length + ' (najnowsze na górze).';
+    $('auMore').classList.toggle('hidden', rows.length <= auN);
+  };
+  const loadAudit = async () => { try { auAll = await oapi('audit'); const cur = $('auAct').value; $('auAct').innerHTML = '<option value="">Wszystkie akcje</option>' + [...new Set(auAll.map(x => x.action))].sort().map(a => '<option>' + esc(a) + '</option>').join(''); $('auAct').value = cur; auN = 20; auDraw(); } catch (e) { $('auTab').innerHTML = '<tr><td>' + esc(e.message) + '</td></tr>'; } };
+  $('auAct').onchange = () => { auN = 20; auDraw(); }; $('auQ').oninput = () => { auN = 20; auDraw(); }; $('auMore').onclick = () => { auN += 30; auDraw(); };
   $('auRefresh').onclick = loadAudit; loadAudit(); loadStats();
 }
 

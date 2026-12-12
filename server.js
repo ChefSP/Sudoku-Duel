@@ -404,6 +404,7 @@ app.use((req, res, next) => {
 app.use('/api/backup/restore', (req, res, next) => { try { if (roleOf(req) === 'owner') return next(); } catch {} res.status(401).json({ error: 'Zły klucz.' }); });   // duży plik wczytujemy dopiero po sprawdzeniu klucza
 app.use('/api/backup/restore', express.json({ limit: '60mb' }));
 app.use('/api/owner', express.json({ limit: '64kb' }));
+app.use('/api/me/photo', express.json({ limit: '80kb' }));
 app.use(express.json({ limit: '8kb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, f) => { if (f.endsWith('sw.js') || f.endsWith('.webmanifest')) res.setHeader('Cache-Control', 'no-cache'); }   // service worker i manifest zawsze świeże
@@ -576,6 +577,7 @@ setInterval(() => {                                            // sprzątanie: 4
 
 // ================= PANEL WŁAŚCICIELA, ZMIANY, TEKSTY =================
 const DEFAULT_CHANGELOG = [
+  { v: '19.0', date: '2026-12-12', title: 'Porządki w menu i profilu', items: ['📚 Lekcje zastąpiły przycisk „Jak grać”.', 'Własne zdjęcie profilowe (zmniejszane automatycznie) i ładniejsze, animowane ramki awatarów.', 'Link do zaproszenia widoczny w menu, z przyciskiem kopiowania.', 'Podczas oglądania meczu możesz zagrać własną planszę dla zabawy.', 'Poprawiony układ list klubów i meczów na żywo; boty w Liniach i Sprincie są wolniejsze.', 'Linki do filmów instruktażowych na stronach trybów.'] },
   { v: '18.0', date: '2026-12-11', title: 'Wersja angielska', items: ['Cała gra, regulamin i lekcje są teraz także po angielsku (🌐 Język w ustawieniach; język wybiera się też automatycznie).', 'Angielskie lekcje sudoku: /en/lessons.'] },
   { v: '17.0', date: '2026-12-11', title: 'Lekcje i analiza meczu', items: ['Nowa zakładka 📚 Lekcje: 8 krótkich lekcji sudoku z przykładami.', 'W historii meczów jest 📊 Analiza: tempo, najwolniejsze ruchy i wskazówki, co poprawić.'] },
   { v: '16.0', date: '2026-12-11', title: 'Ramki, motywy i powiadomienia', items: ['Odblokowywane ramki awatara i nowe motywy planszy (Królewska, Galaktyka, Sakura).', 'Powiadomienia push o zaproszeniach i wojnach klubów (włączysz w profilu).'] },
@@ -685,6 +687,8 @@ app.post('/api/owner/texts', (req, res) => {
   if (!ownerAuth(req, res)) return;
   const b = req.body || {}, t = { hub: clip(b.hub, 200), modes: {} };
   for (const m of MODES) { const x = clip((b.modes || {})[m], 400); if (x) t.modes[m] = x; }
+  t.videos = {};
+  for (const m of MODES) { const raw = (b.videos || {})[m], u = cleanUrl(raw); if (u === null) return res.status(400).json({ error: 'Link do filmu (' + m + ') musi być poprawnym adresem https://…' }); if (u) t.videos[m] = u; }
   meta.texts = t; audit(req, 'texts', 'zmiana opisów'); res.json(t);
 });
 app.get('/api/owner/audit', (req, res) => { if (ownerAuth(req, res)) res.json((meta.audit || []).slice().reverse()); });
@@ -787,8 +791,9 @@ function linkedOf(u) {
 }
 app.get('/api/admin/players', (req, res) => {
   if (!adminAuth(req, res)) return;
-  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 45), page = Math.max(0, +req.query.page || 0), per = 30, guests = req.query.guests !== '0';
-  let list = [...users.values()].filter(u => !u.bot && (guests || !isGuest(u)));
+  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 45), page = Math.max(0, +req.query.page || 0), per = 30, view = ['accounts', 'online', 'guests', 'guestsOnline', 'all'].includes(req.query.view) ? req.query.view : (req.query.guests === '0' ? 'accounts' : 'all');
+  const isOn = u => !!(players.get(u.id) || {}).ws;
+  let list = [...users.values()].filter(u => !u.bot && (view === 'all' || (view === 'accounts' ? !isGuest(u) : view === 'online' ? !isGuest(u) && isOn(u) : view === 'guests' ? isGuest(u) : isGuest(u) && isOn(u))));
   if (q) list = list.filter(u => isIpish(q) ? (u.ips || []).some(x => x.ip.startsWith(q)) || (u.lastIp || '').startsWith(q) : u.name.toLowerCase().includes(q));
   list.sort((a, b) => b.lastSeen - a.lastSeen);
   res.json({ total: list.length, page, per, rows: list.slice(page * per, page * per + per).map(u => ({
@@ -824,7 +829,7 @@ app.get('/api/leaderboard', (req, res) => {
     .filter(u => !isGuest(u) && u.stats[diff].sgames > 0 && u.flags < FLAGS_HIDE && !userBanned(u.id))   // tabela bieżącego sezonu
     .sort((a, b) => b.stats[diff].elo - a.stats[diff].elo)
     .slice(0, 20)
-    .map(u => ({ name: u.name, sup: !!u.supporter, avatar: u.profile.avatar, frame: frameOf(u), tag: (clubs.get(u.club) || {}).tag || '', elo: u.stats[diff].elo, wins: u.stats[diff].wins, losses: u.stats[diff].losses,
+    .map(u => ({ name: u.name, sup: !!u.supporter, avatar: u.profile.avatar, pv: pvOf(u), frame: frameOf(u), tag: (clubs.get(u.club) || {}).tag || '', elo: u.stats[diff].elo, wins: u.stats[diff].wins, losses: u.stats[diff].losses,
                  badges: [1, 2, 3].map(pl => u.badges.filter(b => b.place === pl).length) }));
   res.json(top);
 });
@@ -1636,6 +1641,33 @@ app.post('/api/me/profile', (req, res) => {
   u.profile = { bio, avatar, showcase, frame }; saveU(u);
   res.json({ profile: u.profile });
 });
+// ---------- własne zdjęcie profilowe (małe, przycinane do kwadratu w przeglądarce) ----------
+const PHOTO_MAX = 28e3;                                  // maks. rozmiar pliku w bajtach
+const pvOf = u => (u && u.photo && u.photo.v) || 0;
+function sniffImg(b) {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length > 12 && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  if (b.length > 8 && b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return 'image/png';
+  return null;
+}
+app.post('/api/me/photo', (req, res) => {
+  const b = req.body || {}, u = userByToken(b.token);
+  if (!u || isGuest(u)) return res.status(401).json({ error: 'Zdjęcie mogą mieć tylko konta.' });
+  if (limited('mephoto:' + u.id, 8, 3600e3)) return res.status(429).json({ error: 'Za dużo zmian, spróbuj później.' });
+  if (b.remove) { delete u.photo; saveU(u); return res.json({ ok: true, pv: 0 }); }
+  const m = /^data:image\/(?:jpeg|webp|png);base64,([A-Za-z0-9+\/=]+)$/.exec(String(b.data || ''));
+  if (!m) return res.status(400).json({ error: 'Zły format zdjęcia (JPG, PNG lub WebP).' });
+  const buf = Buffer.from(m[1], 'base64');
+  if (buf.length > PHOTO_MAX) return res.status(413).json({ error: 'Zdjęcie jest za duże (max ' + Math.round(PHOTO_MAX / 1000) + ' KB).' });
+  const mime = sniffImg(buf); if (!mime) return res.status(400).json({ error: 'Zły format zdjęcia (JPG, PNG lub WebP).' });
+  u.photo = { d: buf.toString('base64'), mime, v: Date.now() }; saveU(u);
+  res.json({ ok: true, pv: u.photo.v });
+});
+app.get('/api/photo/:name', (req, res) => {
+  const id = nameIndex.get(String(req.params.name || '').trim().toLowerCase().slice(0, 40)), u = id && users.get(id);
+  if (!u || !u.photo || userBanned(u.id) || limited('phg:' + ipOf(req), 600, 60e3)) return res.status(404).end();
+  res.set({ 'Cache-Control': 'public, max-age=86400', 'Content-Type': u.photo.mime, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" }).send(Buffer.from(u.photo.d, 'base64'));
+});
 app.post('/api/player', (req, res) => {
   if (limited('pl:' + ipOf(req), 60, 60e3)) return res.status(429).json({ error: 'Za dużo zapytań.' });
   const id = nameIndex.get(String((req.body || {}).name || '').trim().toLowerCase().slice(0, 40)), u = id && users.get(id);
@@ -1644,7 +1676,7 @@ app.post('/api/player', (req, res) => {
   const stats = {};
   for (const d of Object.keys(DIFFS)) { const x = u.stats[d]; stats[d] = { elo: x.elo, wins: x.wins, losses: x.losses, bestMs: x.bestMs || null }; }
   const cl = clubs.get(u.club);
-  res.json({ name: u.name, guest: false, sup: !!u.supporter, club: cl ? { id: cl.id, name: cl.name, tag: cl.tag, emoji: cl.emoji } : null, avatar: u.profile.avatar, frame: frameOf(u), bio: u.profile.bio, showcase: u.profile.showcase.filter(i => u.ach[i]), achCount: Object.keys(u.ach).length,
+  res.json({ name: u.name, guest: false, sup: !!u.supporter, club: cl ? { id: cl.id, name: cl.name, tag: cl.tag, emoji: cl.emoji } : null, avatar: u.profile.avatar, pv: pvOf(u), frame: frameOf(u), bio: u.profile.bio, showcase: u.profile.showcase.filter(i => u.ach[i]), achCount: Object.keys(u.ach).length,
              streak: liveStreak(u, warsawDay()), bestStreak: u.dstreak.best, since: u.createdAt, stats,
              medals: [1, 2, 3].map(pl => u.badges.filter(x => x.place === pl).length) });
 });
@@ -1652,7 +1684,7 @@ app.post('/api/admin/clear_bio', (req, res) => {
   if (!adminAuth(req, res)) return;
   const u = users.get(String((req.body || {}).userId || ''));
   if (!u) return res.status(404).json({ error: 'Nie ma takiego gracza.' });
-  u.profile = { bio: '', avatar: '🙂', showcase: u.profile.showcase, frame: u.profile.frame || '' }; saveU(u); audit(req, 'clear_bio', u.name); res.json({ ok: true });
+  u.profile = { bio: '', avatar: '🙂', showcase: u.profile.showcase, frame: u.profile.frame || '' }; delete u.photo; saveU(u); audit(req, 'clear_bio', u.name + ' (opis i zdjęcie)'); res.json({ ok: true });
 });
 
 // ---------- kluby ----------
@@ -1664,7 +1696,7 @@ const clubCache = new Map();
 function clubStats(c) {
   const hit = clubCache.get(c.id); if (hit && Date.now() - hit.at < 60e3) return hit.v;
   const ms = c.members.map(id => users.get(id)).filter(Boolean);
-  const rows = ms.map(u => ({ id: u.id, name: u.name, avatar: u.profile.avatar, elo: bestElo(u), weekly: weeklyWins(u), owner: u.id === c.ownerId, online: !!(players.get(u.id) || {}).ws }));
+  const rows = ms.map(u => ({ id: u.id, name: u.name, avatar: u.profile.avatar, pv: pvOf(u), elo: bestElo(u), weekly: weeklyWins(u), owner: u.id === c.ownerId, online: !!(players.get(u.id) || {}).ws }));
   rows.sort((a, b) => b.weekly - a.weekly || b.elo - a.elo);
   const top5 = rows.map(r => r.elo).sort((a, b) => b - a).slice(0, 5);
   const v = { rows, weekly: rows.reduce((n, r) => n + r.weekly, 0), avgElo: top5.length ? Math.round(top5.reduce((a, b) => a + b, 0) / top5.length) : 1000 };
@@ -1847,6 +1879,19 @@ function warSweep() {
   }
 }
 setInterval(warSweep, 30e3).unref();
+// sprzątanie gości: konto gościa nieaktywne dłużej niż GUEST_TTL_H godzin (domyślnie 24) jest usuwane, żeby nie zaśmiecało list
+const GUEST_TTL_MS = (+process.env.GUEST_TTL_H || 24) * 3600e3;
+function guestSweep() {
+  const now = Date.now(); let n = 0;
+  for (const u of [...users.values()]) {
+    if (u.bot || !isGuest(u) || now - (u.lastSeen || u.createdAt || 0) < GUEST_TTL_MS) continue;
+    const p = players.get(u.id); if (p && (p.ws || (p.game && !p.game.over))) continue;
+    if (userBanned(u.id)) continue;                       // zablokowanych gości zostawiamy (dowód dla moderacji)
+    purgeUser(u); n++;
+  }
+  return n;
+}
+setInterval(guestSweep, 30 * 60e3).unref(); setTimeout(guestSweep, 20e3).unref();
 function warView(c) {
   warSweep();
   const mine = Object.values(wars()).filter(w => w.a === c.id || w.b === c.id).sort((x, y) => (y.doneAt || y.createdAt) - (x.doneAt || x.createdAt));
@@ -1931,7 +1976,7 @@ app.post('/api/profile', (req, res) => {
                  bestMs: s.bestMs || null, avgMs: s.solved ? Math.round(s.sumMs / s.solved) : null };
   }
   res.json({ name: u.name, stats, history: u.history.slice(-50).reverse(), eloLog: u.eloLog, badges: u.badges.slice().reverse(),
-             profile: u.profile, ach: u.ach, streak: liveStreak(u, warsawDay()), bestStreak: u.dstreak.best,
+             profile: u.profile, pv: pvOf(u), ach: u.ach, streak: liveStreak(u, warsawDay()), bestStreak: u.dstreak.best,
              push: (u.push || []).length, cos: { frames: unlockedFrames(u), boards: unlockedBoards(u) }, nopass: !u.pass, invite: { sent: (u.invited || []).length, ok: u.invOk || 0, need: INVITE_NEED } });
 });
 
@@ -2186,7 +2231,8 @@ const BOT_LEVELS = {
   mid:    { name: 'Bot Amator',    mean: 4500, err: 0.03 },
   pro:    { name: 'Bot Mistrz',    mean: 2500, err: 0.01 }
 };
-const BOT_DIFF_MULT = { easy: 1, medium: 1.3, hard: 1.8 };      // średni czas na pole rośnie z trudnością
+const BOT_DIFF_MULT = { easy: 1, medium: 1.3, hard: 1.8 };
+const BOT_MODE_MULT = { line: 1.8, sprint: 1.25, blitz: 1.15, rush: 1.2 };      // bot jest wolniejszy w trybach, w których wydawał się za szybki      // średni czas na pole rośnie z trudnością
 function startBotGame(p, diff, opts) {
   leaveAll(p);
   const lv = BOT_LEVELS[opts.level] || BOT_LEVELS.mid;
@@ -2194,7 +2240,7 @@ function startBotGame(p, diff, opts) {
   const bp = { user, ws: null, game: null, idx: -1, graceTimer: null, last: null, rematchWant: false, isBot: true, ip: '' };
   startGame(p, bp, diff, { ranked: false, mode: opts.mode, secs: opts.secs });
   const g = p.game;
-  g.bot = { p: bp, idx: 1, level: lv, levelKey: opts.level, mult: BOT_DIFF_MULT[diff] || 1.5, timer: null };
+  g.bot = { p: bp, idx: 1, level: lv, levelKey: opts.level, mult: (BOT_DIFF_MULT[diff] || 1.5) * (BOT_MODE_MULT[opts.mode] || 1.1), timer: null };
   scheduleBot(g, g.startAt - Date.now());
 }
 function scheduleBot(g, lead = 0) {
@@ -2210,7 +2256,7 @@ function botTick(g) {
   for (let k = 0; k < 81; k++) if (!puzzle[k] && !cur[k]) empty.push(k);
   if (!empty.length) return scheduleBot(g);
   let pool = empty;
-  if (g.mode === 'line' && g.units.length) {                  // w Liniach bot dokańcza te jednostki, którym brakuje najmniej pól
+  if (g.mode === 'line' && g.units.length && Math.random() < 0.45) {   // w Liniach bot tylko czasem dokańcza te jednostki, którym brakuje najmniej pól
     const left = u => u.filter(k => !puzzle[k] && !cur[k]).length;
     const score = k => g.units.reduce((m, u) => u.includes(k) ? Math.min(m, left(u)) : m, 99);
     const best = Math.min(...empty.map(score));
@@ -2448,4 +2494,4 @@ async function main() {
 }
 if (require.main === module || process.env.SUDOKU_TEST) main().catch(e => { console.error(e); process.exit(1); });
 
-module.exports = { UNITS, generatePuzzle, countSolutions, DIFFS, rollSeason, seasonId, _users: users, _players: players, _wars: wars, _warSweep: warSweep };
+module.exports = { UNITS, generatePuzzle, countSolutions, DIFFS, rollSeason, seasonId, _users: users, _players: players, _wars: wars, _warSweep: warSweep, _guestSweep: guestSweep };

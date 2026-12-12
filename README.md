@@ -158,3 +158,13 @@ Serwer sam sprawdza każdą cyfrę, ale bot z solverem może grać "po ludzku wo
 - Strony SEO: `/en/lessons`, `/en/lessons/<slug>` (plik `lessons_en.js`), `/terms.html`, `/privacy.html`; `hreflang` łączy wersje, `sitemap.xml` zawiera obie.
 - Nie tłumaczone: panele admina/właściciela, treść powiadomień push.
 - Uzupełnij adres e-mail w `terms.html` i `privacy.html` (`[add your e-mail address]`) oraz w polskich stronach prawnych.
+
+## Pakiet 19 – porządki
+
+- **Menu:** 📚 Lekcje zastępują „Jak grać”; karta 🔗 Link do zaproszenia (kopiuj/udostępnij). Link jest też cicho kopiowany do schowka przy pierwszym dotknięciu strony (przeglądarki nie pozwalają na kopiowanie bez gestu).
+- **Zdjęcie profilowe:** edycja profilu → 📷. Przeglądarka przycina do kwadratu i zmniejsza do JPEG (max ~28 KB); serwer sprawdza typ i rozmiar (`POST /api/me/photo`, `GET /api/photo/:name`). Moderator usuwa je przyciskiem czyszczenia profilu. Ramki awatarów mają nowe, animowane obwódki.
+- **Oglądanie meczu:** przycisk „Zagraj własną planszę” (solo, bez nagród).
+- **Boty:** wolniejsze w Liniach (×1,8, tylko czasem celują w najbliższą linię), Sprincie, Blitzu i Na czas.
+- **Filmy instruktażowe:** panel właściciela → Opisy w grze → link `https://…` przy każdym trybie; na stronie trybu pojawia się „🎬 Zobacz film instruktażowy”.
+- **Panele:** lista kont z widokami (konta / online / goście / goście online / wszystko); dziennik działań z filtrem, wyszukiwarką i „Pokaż więcej”.
+- **Goście:** nieaktywni dłużej niż 24 h (`GUEST_TTL_H`) są usuwani co 30 min (zablokowani zostają).
