@@ -137,6 +137,12 @@ tr:nth-child(even) td{background:rgba(127,127,127,.08)}
 .frp button .av{font-size:26px}.frp button.lock{opacity:.5}.frp button.on{outline:2px solid var(--green)}
 #live .lg{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0}
 #live .lg .cm{flex:1 1 160px;min-width:0;word-break:break-word}#live .lg button{width:auto;flex:none;margin:0;padding:8px 14px;font-size:14px;white-space:nowrap}
+.ob{display:grid;grid-template-columns:repeat(9,1fr);border:2px solid var(--b-frame);background:var(--b-frame);gap:1px;border-radius:6px;overflow:hidden;max-width:420px;margin:0 auto;user-select:none}
+.ob span{aspect-ratio:1;background:var(--b-cell);color:var(--b-user,var(--text));font-size:clamp(15px,5vw,22px);display:flex;align-items:center;justify-content:center;font-weight:600;position:relative;cursor:pointer}
+.ob span.g{color:var(--b-given);font-weight:800;cursor:default}.ob span.s{background:var(--b-sel,#cfe3ff)}.ob span.e{color:#d33;background:#ffd9d9}
+.ob span.n{font-size:clamp(7px,2vw,10px);font-weight:600;line-height:1;display:grid;grid-template-columns:repeat(3,1fr);color:var(--muted);padding:1px}
+.ob span:nth-child(9n+3),.ob span:nth-child(9n+6){margin-right:1px}.ob span:nth-child(n+19):nth-child(-n+27),.ob span:nth-child(n+46):nth-child(-n+54){margin-bottom:1px}
+.opad{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-width:420px;margin:8px auto}.opad button{margin:0;padding:10px 0;font-size:18px}.opad button.on{background:var(--green);color:#fff}
 .wcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
 .wn{font-weight:700;text-align:center;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wbar{height:8px;border-radius:4px;background:var(--panel2);margin:4px 0 6px;overflow:hidden}.wbar i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
@@ -429,8 +435,14 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
     <div class="wcols"><div><div class="wn" id="wN0"></div><div class="wbar"><i id="wB0"></i></div><div id="wG0" class="mb"></div></div>
       <div><div class="wn" id="wN1"></div><div class="wbar"><i id="wB1"></i></div><div id="wG1" class="mb"></div></div></div>
     <div class="info" id="wRes" style="text-align:center;font-weight:700;font-size:18px;margin:10px 0"></div>
-    <button id="wSolo">🧩 Zagraj własną planszę (bez nagród)</button>
-    <div class="info" style="text-align:center;margin-top:4px">Ta sama trudność, własna plansza tylko dla zabawy – nie liczy się do rankingu.</div>
+    <button id="wSolo">🧩 Zagraj tę samą planszę (bez nagród)</button>
+    <div id="oBox" class="hidden">
+      <div class="info" style="text-align:center;margin:6px 0">Ta sama plansza co w oglądanym meczu – dla zabawy, bez rankingu i nagród. Podświetlam tylko konflikty.</div>
+      <div class="wn" id="oTime" style="margin-bottom:6px"></div>
+      <div id="oG" class="ob"></div>
+      <div class="opad" id="oPad"></div>
+      <div class="info" id="oMsg" style="text-align:center;font-weight:700;min-height:20px"></div>
+    </div>
     <button class="sec" id="wBack">← Wróć do listy</button>
   </div>
   <div id="clubs" class="hidden">
@@ -896,7 +908,7 @@ function renderLive(list){
 }
 function onMsg(m){
   if (m.type === 'live'){ renderLive(m.games); return; }
-  if (m.type === 'spec'){ wSnap = m; $('wRes').textContent = ''; for (const k of [0, 1]) $('wG' + k).innerHTML = ''; renderWatch(); show('watch'); return; }
+  if (m.type === 'spec'){ if (!wSnap || wSnap.id !== m.id) oReset(); wSnap = m; $('wRes').textContent = ''; for (const k of [0, 1]) $('wG' + k).innerHTML = ''; renderWatch(); show('watch'); return; }
   if (m.type === 'sopp'){ if (!wSnap) return; const k = m.i; if (m.cell !== undefined) wSnap.masks[k][m.cell] = m.on; if (m.filled !== undefined) wSnap.filled[k] = m.filled; if (m.prog !== undefined) wSnap.prog[k] = m.prog; if (wSnap.mode === 'rush') wSnap.score[k] = m.prog; renderWatch(); return; }
   if (m.type === 'sresult'){ if (!wSnap) return; const n = wSnap.names; $('wRes').textContent = m.void ? 'Mecz unieważniony.' : m.tie ? 'Remis!' : '🏁 Wygrywa ' + n[m.winner].name + (m.reason === 'resign' ? ' (poddanie)' : m.reason === 'disconnect' ? ' (rozłączenie)' : ''); wSnap = null; return; }
   if (m.type === 'specerr'){ toast(m.error); if (!$('live').classList.contains('hidden')) tx({ type:'live' }); return; }
@@ -2165,8 +2177,49 @@ $('clMake').onclick = async () => {
 $('lvBtn').onclick = () => { show('live'); tx({ type:'live' }); };
 $('lvRefresh').onclick = () => tx({ type:'live' });
 $('lvBack').onclick = () => nav('/');
-$('wSolo').onclick = () => { const d = wSnap && DIFFS[wSnap.diff] ? wSnap.diff : curDiff; tx({ type:'unwatch' }); wSnap = null; startSolo(d); };
-$('wBack').onclick = () => { tx({ type:'unwatch' }); wSnap = null; show('live'); tx({ type:'live' }); };
+// własna plansza widza (ta sama co w oglądanym meczu)
+let oM = null;
+function oReset(){ oM = null; $('oBox').classList.add('hidden'); $('wSolo').textContent = '🧩 Zagraj tę samą planszę (bez nagród)'; }
+function oStart(){
+  const d = wSnap; if (!d || !d.puzzle) return;
+  oM = { id: d.id, g: [...d.puzzle].map(c => +c || 0), n: Array.from({ length: 81 }, () => new Set()), given: [...d.puzzle].map(c => !!(+c)), sel: -1, notes: false, t0: Date.now(), done: false };
+  const g = $('oG'); g.innerHTML = ''; for (let i = 0; i < 81; i++){ const c = document.createElement('span'); c.onclick = () => { oM.sel = i; oDraw(); }; g.appendChild(c); }
+  const p = $('oPad'); p.innerHTML = ''; for (let v = 1; v <= 9; v++){ const b = document.createElement('button'); b.className = 'sec'; b.textContent = v; b.onclick = () => oPut(v); p.appendChild(b); }
+  const er = document.createElement('button'); er.className = 'sec'; er.textContent = '⌫'; er.onclick = () => oPut(0); p.appendChild(er);
+  const nb = document.createElement('button'); nb.className = 'sec'; nb.id = 'oNotes'; nb.textContent = '✎'; nb.onclick = () => { oM.notes = !oM.notes; nb.classList.toggle('on', oM.notes); }; p.appendChild(nb);
+  $('oMsg').textContent = ''; oDraw();
+}
+function oConf(){
+  const bad = new Set(), g = oM.g;
+  const units = []; for (let r = 0; r < 9; r++){ const a = [], b = []; for (let c = 0; c < 9; c++){ a.push(r * 9 + c); b.push(c * 9 + r); } units.push(a, b); }
+  for (let br = 0; br < 3; br++) for (let bc = 0; bc < 3; bc++){ const a = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) a.push((br * 3 + r) * 9 + bc * 3 + c); units.push(a); }
+  for (const u of units){ const seen = {}; for (const i of u){ const v = g[i]; if (!v) continue; (seen[v] = seen[v] || []).push(i); } for (const v in seen) if (seen[v].length > 1) seen[v].forEach(i => bad.add(i)); }
+  return bad;
+}
+function oDraw(){
+  if (!oM) return; const bad = oConf(), kids = $('oG').children;
+  for (let i = 0; i < 81; i++){
+    const c = kids[i], v = oM.g[i]; c.className = (oM.given[i] ? 'g ' : '') + (i === oM.sel ? 's ' : '') + (bad.has(i) ? 'e' : '');
+    if (v) c.textContent = v; else if (oM.n[i].size){ c.className += ' n'; c.innerHTML = [1,2,3,4,5,6,7,8,9].map(k => '<i style="font-style:normal">' + (oM.n[i].has(k) ? k : '') + '</i>').join(''); } else c.textContent = '';
+  }
+  if (!oM.done && oM.g.every(Boolean) && !bad.size){ oM.done = true; const s = Math.round((Date.now() - oM.t0) / 1000); $('oMsg').textContent = '🎉 Gotowe! Twój czas: ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' (bez nagród)'; }
+}
+function oPut(v){
+  if (!oM || oM.done || oM.sel < 0 || oM.given[oM.sel]) return; const i = oM.sel;
+  if (!v){ oM.g[i] = 0; oM.n[i].clear(); }
+  else if (oM.notes){ if (oM.g[i]) return; oM.n[i].has(v) ? oM.n[i].delete(v) : oM.n[i].add(v); }
+  else { oM.g[i] = oM.g[i] === v ? 0 : v; oM.n[i].clear(); }
+  oDraw();
+}
+setInterval(() => { if (oM && !oM.done && !$('watch').classList.contains('hidden')){ const s = Math.round((Date.now() - oM.t0) / 1000); $('oTime').textContent = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } }, 500);
+document.addEventListener('keydown', e => {
+  if (!oM || $('watch').classList.contains('hidden') || $('oBox').classList.contains('hidden')) return;
+  if (/^[1-9]$/.test(e.key)) oPut(+e.key); else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') oPut(0);
+  else if (e.key === 'n' || e.key === 'N') $('oNotes').click();
+  else if (e.key.startsWith('Arrow') && oM.sel >= 0){ const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 }[e.key], r = Math.floor(oM.sel / 9), c = oM.sel % 9; if (!(e.key === 'ArrowLeft' && c === 0 || e.key === 'ArrowRight' && c === 8)) { const n = oM.sel + d; if (n >= 0 && n < 81) oM.sel = n; } oDraw(); e.preventDefault(); }
+});
+$('wSolo').onclick = () => { if (!oM) oStart(); const hid = $('oBox').classList.toggle('hidden'); $('wSolo').textContent = hid ? '🧩 Zagraj tę samą planszę (bez nagród)' : '🙈 Schowaj moją planszę'; };
+$('wBack').onclick = () => { tx({ type:'unwatch' }); wSnap = null; oReset(); show('live'); tx({ type:'live' }); };
 $('clBack').onclick = () => nav('/');
 $('clBtn').onclick = () => nav('/kluby');
 

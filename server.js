@@ -577,7 +577,8 @@ setInterval(() => {                                            // sprzątanie: 4
 
 // ================= PANEL WŁAŚCICIELA, ZMIANY, TEKSTY =================
 const DEFAULT_CHANGELOG = [
-  { v: '19.0', date: '2026-12-12', title: 'Porządki w menu i profilu', items: ['📚 Lekcje zastąpiły przycisk „Jak grać”.', 'Własne zdjęcie profilowe (zmniejszane automatycznie) i ładniejsze, animowane ramki awatarów.', 'Link do zaproszenia widoczny w menu, z przyciskiem kopiowania.', 'Podczas oglądania meczu możesz zagrać własną planszę dla zabawy.', 'Poprawiony układ list klubów i meczów na żywo; boty w Liniach i Sprincie są wolniejsze.', 'Linki do filmów instruktażowych na stronach trybów.'] },
+  { v: '19.1', date: '2026-12-12', title: 'Oglądanie z własną planszą', items: ['Podczas oglądania meczu możesz rozwiązywać tę samą planszę co gracze (dla zabawy, bez nagród), nie przerywając oglądania.', 'Panele admina i właściciela: widok „Wszyscy online” oraz liczniki kont i gości.'] },
+  { v: '19.0', date: '2026-12-12', title: 'Porządki w menu i profilu', items: ['📚 Lekcje zastąpiły przycisk „Jak grać”.', 'Własne zdjęcie profilowe (zmniejszane automatycznie) i ładniejsze, animowane ramki awatarów.', 'Link do zaproszenia widoczny w menu, z przyciskiem kopiowania.', 'Podczas oglądania meczu możesz zagrać tę samą planszę dla zabawy.', 'Poprawiony układ list klubów i meczów na żywo; boty w Liniach i Sprincie są wolniejsze.', 'Linki do filmów instruktażowych na stronach trybów.'] },
   { v: '18.0', date: '2026-12-11', title: 'Wersja angielska', items: ['Cała gra, regulamin i lekcje są teraz także po angielsku (🌐 Język w ustawieniach; język wybiera się też automatycznie).', 'Angielskie lekcje sudoku: /en/lessons.'] },
   { v: '17.0', date: '2026-12-11', title: 'Lekcje i analiza meczu', items: ['Nowa zakładka 📚 Lekcje: 8 krótkich lekcji sudoku z przykładami.', 'W historii meczów jest 📊 Analiza: tempo, najwolniejsze ruchy i wskazówki, co poprawić.'] },
   { v: '16.0', date: '2026-12-11', title: 'Ramki, motywy i powiadomienia', items: ['Odblokowywane ramki awatara i nowe motywy planszy (Królewska, Galaktyka, Sakura).', 'Powiadomienia push o zaproszeniach i wojnach klubów (włączysz w profilu).'] },
@@ -791,12 +792,14 @@ function linkedOf(u) {
 }
 app.get('/api/admin/players', (req, res) => {
   if (!adminAuth(req, res)) return;
-  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 45), page = Math.max(0, +req.query.page || 0), per = 30, view = ['accounts', 'online', 'guests', 'guestsOnline', 'all'].includes(req.query.view) ? req.query.view : (req.query.guests === '0' ? 'accounts' : 'all');
+  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 45), page = Math.max(0, +req.query.page || 0), per = 30, view = ['accounts', 'online', 'guests', 'guestsOnline', 'allOnline', 'all'].includes(req.query.view) ? req.query.view : (req.query.guests === '0' ? 'accounts' : 'all');
   const isOn = u => !!(players.get(u.id) || {}).ws;
-  let list = [...users.values()].filter(u => !u.bot && (view === 'all' || (view === 'accounts' ? !isGuest(u) : view === 'online' ? !isGuest(u) && isOn(u) : view === 'guests' ? isGuest(u) : isGuest(u) && isOn(u))));
+  let list = [...users.values()].filter(u => !u.bot && (view === 'all' || (view === 'accounts' ? !isGuest(u) : view === 'online' ? !isGuest(u) && isOn(u) : view === 'guests' ? isGuest(u) : view === 'allOnline' ? isOn(u) : isGuest(u) && isOn(u))));
   if (q) list = list.filter(u => isIpish(q) ? (u.ips || []).some(x => x.ip.startsWith(q)) || (u.lastIp || '').startsWith(q) : u.name.toLowerCase().includes(q));
   list.sort((a, b) => b.lastSeen - a.lastSeen);
-  res.json({ total: list.length, page, per, rows: list.slice(page * per, page * per + per).map(u => ({
+  const cnt = { accounts: 0, online: 0, guests: 0, guestsOnline: 0 };
+  for (const u of users.values()) { if (u.bot) continue; const g = isGuest(u), o = isOn(u); if (g) { cnt.guests++; if (o) cnt.guestsOnline++; } else { cnt.accounts++; if (o) cnt.online++; } }
+  res.json({ counts: cnt, total: list.length, page, per, rows: list.slice(page * per, page * per + per).map(u => ({
     id: u.id, name: u.name, guest: isGuest(u), createdAt: u.createdAt, lastSeen: u.lastSeen, ip: u.lastIp || '', ipCount: (u.ips || []).length, devCount: (u.devs || []).length,
     online: !!(players.get(u.id) || {}).ws, banned: !!userBanned(u.id), flags: u.flags, supporter: !!u.supporter })) });
 });

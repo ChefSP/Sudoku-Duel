@@ -112,6 +112,7 @@ let accPage = 0, accQ = '', accView = 'accounts';
 async function loadAcc(){
   let d; try { d = await api('players?q=' + encodeURIComponent(accQ) + '&page=' + accPage + '&view=' + accView); } catch (e) { $('accList').textContent = e.message; return; }
   const pages = Math.max(1, Math.ceil(d.total / d.per));
+  if (d.counts){ const c = d.counts, o = $('accV').options; o[0].text = 'Wszystkie konta (' + c.accounts + ')'; o[1].text = 'Tylko konta online (' + c.online + ')'; o[2].text = 'Goście online (' + c.guestsOnline + ')'; o[3].text = 'Wszyscy online (' + (c.online + c.guestsOnline) + ')'; o[4].text = 'Wszyscy goście (' + c.guests + ')'; }
   $('accList').innerHTML = '<div class="muted" style="margin-bottom:6px">Konta: ' + d.total + ' · strona ' + (d.page + 1) + ' z ' + pages + '</div>'
     + '<table><tr><th>Gracz</th><th>Ostatnie IP</th><th>Ostatnio</th></tr>' + d.rows.map(r => '<tr data-id="' + r.id + '" style="cursor:pointer"><td>' + (r.online ? '<span style="color:#81b64c">●</span> ' : '') + esc(r.name) + (r.guest ? ' <span class="tag">gość</span>' : '') + (r.banned ? ' <span class="tag red">ban</span>' : '') + (r.supporter ? ' 💖' : '') + '</td><td>' + esc(r.ip || '–') + '</td><td>' + fmtT(r.lastSeen) + '</td></tr>').join('') + '</table>'
     + '<div class="row"><button class="sec" id="accPrev"' + (d.page ? '' : ' disabled') + '>← Poprzednia</button><button class="sec" id="accNext"' + (d.page + 1 < pages ? '' : ' disabled') + '>Następna →</button></div>';
