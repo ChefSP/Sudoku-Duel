@@ -1,8 +1,6 @@
 <!doctype html>
 <html lang="pl">
 <head>
-<!-- Weryfikacja Google: <meta name="google-site-verification" content="I-LZK5Afq7t6MsC1peHt3IJpDCeXCOX6tO-aSdGxEIQ" /> -->
-<meta name="google-site-verification" content="I-LZK5Afq7t6MsC1peHt3IJpDCeXCOX6tO-aSdGxEIQ" />
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" id="themeColor" content="#161512">
@@ -14,6 +12,11 @@
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Sudoku Duel – pojedynki sudoku online na czas</title>
+<link rel="alternate" hreflang="pl" href="/">
+<link rel="alternate" hreflang="en" href="/en">
+<link rel="alternate" hreflang="x-default" href="/">
+<script src="/i18n-en.js"></script>
+<script src="/i18n.js"></script>
 <meta name="description" content="Darmowe sudoku 1 na 1 online: ścigaj się z innymi graczami na tej samej planszy, zdobywaj Elo, rangi i osiągnięcia. Bez instalacji, na telefonie i komputerze.">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Sudoku Duel"><meta property="og:locale" content="pl_PL">
 <meta property="og:title" content="Sudoku Duel – pojedynki sudoku online"><meta property="og:description" content="Ścigaj się z innymi na tej samej planszy sudoku. Ranking Elo, kluby, zagadka dnia i lekcje.">
@@ -368,17 +371,17 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
   <div id="rules" class="hidden">
     <h1>❓ Jak grać</h1>
     <div class="card"><b>Sudoku w 30 sekund</b>
-      <p class="info">Plansza ma 9×9 pól, podzielonych na 9 bloków 3×3. W każdy <b>wiersz</b>, każdą <b>kolumnę</b> i każdy <b>blok</b> wpisz cyfry 1–9 tak, żeby <b>żadna się nie powtórzyła</b>. Część cyfr jest już na planszy – resztę musisz znaleźć.</p>
+      <p class="info" data-blk="r1">Plansza ma 9×9 pól, podzielonych na 9 bloków 3×3. W każdy <b>wiersz</b>, każdą <b>kolumnę</b> i każdy <b>blok</b> wpisz cyfry 1–9 tak, żeby <b>żadna się nie powtórzyła</b>. Część cyfr jest już na planszy – resztę musisz znaleźć.</p>
       <div id="ruDemo" style="display:grid;grid-template-columns:repeat(9,1fr);max-width:270px;margin:8px auto;border:2px solid var(--muted)"></div>
-      <p class="info">Zaznaczone pole (żółte) „widzi” swój wiersz, kolumnę i blok (niebieskie) – cyfra, którą wpiszesz, nie może się tam powtórzyć.</p></div>
+      <p class="info" data-blk="r2">Zaznaczone pole (żółte) „widzi” swój wiersz, kolumnę i blok (niebieskie) – cyfra, którą wpiszesz, nie może się tam powtórzyć.</p></div>
     <div class="card"><b>Jak wypełniać</b>
-      <p class="info">1. Znajdź wiersz, kolumnę lub blok, w którym brakuje tylko 1–2 cyfr.<br>2. Dla pustego pola wykreśl cyfry, które już są w jego wierszu, kolumnie i bloku – zostaje kandydat.<br>3. Gdy kandydat jest tylko jeden, wpisz go. Gdy kilku – użyj <b>notatek</b> (dwuklik w puste pole lub przycisk ✎).<br>4. Jeśli cyfra pasuje tylko w jednym miejscu bloku/wiersza – to jej miejsce.</p></div>
+      <p class="info" data-blk="r3">1. Znajdź wiersz, kolumnę lub blok, w którym brakuje tylko 1–2 cyfr.<br>2. Dla pustego pola wykreśl cyfry, które już są w jego wierszu, kolumnie i bloku – zostaje kandydat.<br>3. Gdy kandydat jest tylko jeden, wpisz go. Gdy kilku – użyj <b>notatek</b> (dwuklik w puste pole lub przycisk ✎).<br>4. Jeśli cyfra pasuje tylko w jednym miejscu bloku/wiersza – to jej miejsce.</p></div>
     <div class="card"><b>Pojedynek</b>
-      <p class="info">Ty i rywal dostajecie <b>tę samą planszę</b>. Wygrywa ten, kto pierwszy ją poprawnie rozwiąże. Błędna cyfra = <b>blokada</b> (Łatwy 2 s, Średni 4 s, Trudny 10 s). <b>Hardcore</b>: nie widzisz, czy cyfra jest dobra – błąd wychodzi dopiero na końcu.</p></div>
+      <p class="info" data-blk="r4">Ty i rywal dostajecie <b>tę samą planszę</b>. Wygrywa ten, kto pierwszy ją poprawnie rozwiąże. Błędna cyfra = <b>blokada</b> (Łatwy 2 s, Średni 4 s, Trudny 10 s). <b>Hardcore</b>: nie widzisz, czy cyfra jest dobra – błąd wychodzi dopiero na końcu.</p></div>
     <div class="card"><b>Tryby</b>
-      <p class="info"><b>Klasyczny</b> – kto pierwszy rozwiąże. <b>Blitz</b> – krótki czas na całą planszę. <b>Linie</b> – wygrywa ten, kto pierwszy skompletuje 3 dowolne rzędy, kolumny lub bloki 3×3. <b>Sprint</b> – wygrywa ten, kto pierwszy wypełni określoną liczbę pól. <b>Na czas</b> – 30 s–5 min: kto ułoży więcej plansz; po skończeniu planszy dostajesz następną. <b>Zagadka dnia</b> – jedna plansza dla wszystkich i tabela dnia. <b>Z botem</b> – trening bez presji.</p></div>
+      <p class="info" data-blk="r5"><b>Klasyczny</b> – kto pierwszy rozwiąże. <b>Blitz</b> – krótki czas na całą planszę. <b>Linie</b> – wygrywa ten, kto pierwszy skompletuje 3 dowolne rzędy, kolumny lub bloki 3×3. <b>Sprint</b> – wygrywa ten, kto pierwszy wypełni określoną liczbę pól. <b>Na czas</b> – 30 s–5 min: kto ułoży więcej plansz; po skończeniu planszy dostajesz następną. <b>Zagadka dnia</b> – jedna plansza dla wszystkich i tabela dnia. <b>Z botem</b> – trening bez presji.</p></div>
     <div class="card"><b>Ranking</b>
-      <p class="info">Mecze rankingowe zmieniają Twoje <b>Elo</b> (osobno na każdym poziomie). Sezony resetują tabelę, a Twoja ranga zostaje pamiętana. Gry towarzyskie i ze znajomymi nie wpływają na Elo. Konto zakładasz w ustawieniach – goście grają tylko towarzysko.</p></div>
+      <p class="info" data-blk="r6">Mecze rankingowe zmieniają Twoje <b>Elo</b> (osobno na każdym poziomie). Sezony resetują tabelę, a Twoja ranga zostaje pamiętana. Gry towarzyskie i ze znajomymi nie wpływają na Elo. Konto zakładasz w ustawieniach – goście grają tylko towarzysko.</p></div>
     <button class="sec" id="ruBack">← Wróć do menu</button>
   </div>
 
@@ -435,8 +438,8 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
   <div id="support" class="hidden">
     <h1>💖 Wspieram Sudoku Duel</h1>
     <div class="card"><p class="info" style="font-size:15px" id="supTxt"></p>
-      <p class="info">Co dostajesz: odznakę <b>💖 Wspierający</b> przy nicku i profilu oraz brak reklam. <b>Nic poza tym</b> – żadnej przewagi w grze, ranking jest dla wszystkich uczciwy.</p>
-      <p class="info">Wpisz w wiadomości przy wpłacie swój <b>nick z gry</b>, a odznakę dostaniesz w ciągu 24 godzin.</p>
+      <p class="info" data-blk="s1">Co dostajesz: odznakę <b>💖 Wspierający</b> przy nicku i profilu oraz brak reklam. <b>Nic poza tym</b> – żadnej przewagi w grze, ranking jest dla wszystkich uczciwy.</p>
+      <p class="info" data-blk="s2">Wpisz w wiadomości przy wpłacie swój <b>nick z gry</b>, a odznakę dostaniesz w ciągu 24 godzin.</p>
       <div class="info" id="supMe" style="font-size:15px"></div>
       <a id="supGo" target="_blank" rel="noopener"><button>💖 Wesprzyj grę</button></a></div>
     <button class="sec" id="supBack">← Wróć do menu</button>
@@ -548,6 +551,7 @@ button.offer{background:var(--gold);color:#111;animation:pulse 1.2s infinite}
 <div id="settings" class="modal hidden">
   <div class="card">
     <b>⚙ Ustawienia</b>
+    <div class="lbl" data-noi18n>Język / Language</div><div class="seg" id="sLang" data-noi18n><button class="sec" data-l="pl">Polski</button><button class="sec" data-l="en">English</button></div>
     <div class="lbl">Motyw aplikacji</div><div class="seg" id="sTheme"></div>
     <div class="lbl">Motyw planszy</div><div class="seg wrap" id="sBoard"></div>
     <div id="sPrev"></div>
@@ -1777,6 +1781,7 @@ function showEmote(m){
   });
 })();
 function renderSettings(){
+  document.querySelectorAll('#sLang button').forEach(b => { b.classList.toggle('on', b.dataset.l === (window.LANG || 'pl')); b.onclick = () => { if (b.dataset.l !== (window.LANG || 'pl')) window.setLang(b.dataset.l); }; });
   const seg = (id, opts, key, locks) => {
     const el = $(id); el.innerHTML = '';
     opts.forEach(([v, l]) => {

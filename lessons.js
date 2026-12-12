@@ -12,12 +12,12 @@ const list = (g, cells) => [...new Set(cells.map(j => g[j]).filter(Boolean))].so
 
 function findNaked(g) { for (let i = 0; i < 81; i++) { const c = cands(g, i); if (c.length === 1) return { i, v: c[0] }; } return null; }
 function findHidden(g) {
-  const units = [['rzędzie', i => rowOf(i)], ['kolumnie', i => colOf(i)], ['bloku 3×3', i => boxOf(i)]];
+  const units = [['rzędzie', i => rowOf(i), 'row'], ['kolumnie', i => colOf(i), 'column'], ['bloku 3×3', i => boxOf(i), 'box']];
   for (let i = 0; i < 81; i++) {
     const cs = cands(g, i); if (cs.length < 2) continue;
-    for (const [name, f] of units) for (const v of cs) {
+    for (const [name, f, code] of units) for (const v of cs) {
       const others = f(i).filter(j => j !== i && !g[j]);
-      if (others.length && others.every(j => !cands(g, j).includes(v))) return { i, v, name, unit: f(i) };
+      if (others.length && others.every(j => !cands(g, j).includes(v))) return { i, v, name, code, unit: f(i) };
     }
   }
   return null;
@@ -167,4 +167,4 @@ ${schem(xw, 'X')}
   }
 ];
 
-module.exports = { LESSONS };
+module.exports = { LESSONS, helpers: { grid, schem, nk, hd, hdOthers, nkRow, nkCol, nkBox, rc, pp, xw, G } };

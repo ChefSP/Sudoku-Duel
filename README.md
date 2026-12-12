@@ -149,3 +149,12 @@ W zagadce dnia błąd blokuje planszę tak jak w grze (czas blokady zależy od p
 Zagadka dnia jest jednoosobowa i przeglądarka dostaje rozwiązanie (potrzebne do sprawdzania cyfr na bieżąco), więc zdeterminowana osoba może je podejrzeć. Odsiewa to tylko limit szybkości (min. 0,4 s na pole) i panel admina. Jeśli kiedyś będzie to problem, można przenieść sprawdzanie cyfr na serwer.
 
 Serwer sam sprawdza każdą cyfrę, ale bot z solverem może grać "po ludzku wolno". Odsiewamy proste boty: ruchy częstsze niż co 120 ms są ignorowane, wygrana szybsza niż 0,4 s na pole jest unieważniana (bez zmiany Elo), a konto z 3 unieważnieniami znika z rankingu. Resztą zajmują się zgłoszenia graczy i panel admina. Limity po IP są "best effort" (adres IP jest brany z nagłówka `X-Forwarded-For`).
+
+## Wersja angielska (pakiet 18)
+
+- Cała gra, regulamin/prywatność i lekcje działają po polsku i angielsku.
+- Język wybiera się automatycznie (przeglądarka inna niż polska → angielski) albo w ⚙ Ustawieniach (🌐 Język / Language). Adres `/en` wymusza angielski, `/pl` polski.
+- Silnik: `public/i18n.js`; słownik PL→EN: `public/i18n-en.js` (`window.I18N_EN`, akapity w `I18N_BLOCKS`). Polski tekst w kodzie pozostaje źródłem – nowy tekst dodany w grze po polsku wystarczy dopisać do słownika (klucz = polski tekst), inaczej w trybie EN pozostanie po polsku.
+- Strony SEO: `/en/lessons`, `/en/lessons/<slug>` (plik `lessons_en.js`), `/terms.html`, `/privacy.html`; `hreflang` łączy wersje, `sitemap.xml` zawiera obie.
+- Nie tłumaczone: panele admina/właściciela, treść powiadomień push.
+- Uzupełnij adres e-mail w `terms.html` i `privacy.html` (`[add your e-mail address]`) oraz w polskich stronach prawnych.

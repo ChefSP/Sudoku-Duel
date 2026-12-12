@@ -416,6 +416,7 @@ app.use('/api', (req, res, next) => {              // zablokowany adres IP nie k
 // ładne adresy podstron gry (aplikacja sama rozpoznaje je po adresie)
 // ---------- lekcje (strony pod wyszukiwarki), sitemap, robots ----------
 const { LESSONS } = require('./lessons.js');
+const { LESSONS_EN } = require('./lessons_en.js');
 const SITE_DATE = '2026-12-11';
 const escH = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function baseUrl(req) {
@@ -435,38 +436,63 @@ table.sg{border-collapse:collapse;margin:12px auto;font-size:15px}.sg td{width:3
 .sg tr:nth-child(3n) td{border-bottom:2px solid var(--text)}.sg tr:first-child td{border-top:2px solid var(--text)}.sg td:nth-child(3n){border-right:2px solid var(--text)}.sg td:first-child{border-left:2px solid var(--text)}
 .sg td.h{background:var(--green);color:#fff}.sg td.x{color:#d9534f}ul,ol{padding-left:22px}li{margin:4px 0}
 @media (max-width:420px){.sg td{width:26px;height:26px;font-size:13px}}`;
+const LP = {
+  pl: { lang: 'pl', loc: 'pl_PL', home: '/', list: '/lekcje', listName: 'Lekcje', terms: ['/regulamin.html', 'Regulamin'], priv: ['/prywatnosc.html', 'Prywatność'], foot: 'Sudoku Duel to darmowe pojedynki sudoku online.', play: 'Zagraj teraz' },
+  en: { lang: 'en', loc: 'en_US', home: '/en/', list: '/en/lessons', listName: 'Lessons', terms: ['/terms.html', 'Terms'], priv: ['/privacy.html', 'Privacy'], foot: 'Sudoku Duel is free online sudoku duels.', play: 'Play now' }
+};
 function lessonPage(req, o) {
-  const base = baseUrl(req), url = base + o.path;
+  const P = LP[o.lang || 'pl'], base = baseUrl(req), url = base + o.path;
+  const alts = o.alts ? Object.entries(o.alts).map(([l, p]) => `<link rel="alternate" hreflang="${l}" href="${escH(base + p)}">`).join('') + (o.alts.pl ? `<link rel="alternate" hreflang="x-default" href="${escH(base + o.alts.pl)}">` : '') : '';
   const ld = { '@context': 'https://schema.org', '@graph': [
-    { '@type': o.article ? 'Article' : 'CollectionPage', headline: o.title, description: o.desc, inLanguage: 'pl', url, dateModified: SITE_DATE, author: { '@type': 'Organization', name: 'Sudoku Duel' }, publisher: { '@type': 'Organization', name: 'Sudoku Duel' } },
-    { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Sudoku Duel', item: base + '/' }, { '@type': 'ListItem', position: 2, name: 'Lekcje', item: base + '/lekcje' }].concat(o.article ? [{ '@type': 'ListItem', position: 3, name: o.title, item: url }] : []) }
+    { '@type': o.article ? 'Article' : 'CollectionPage', headline: o.title, description: o.desc, inLanguage: P.lang, url, dateModified: SITE_DATE, author: { '@type': 'Organization', name: 'Sudoku Duel' }, publisher: { '@type': 'Organization', name: 'Sudoku Duel' } },
+    { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Sudoku Duel', item: base + P.home }, { '@type': 'ListItem', position: 2, name: P.listName, item: base + P.list }].concat(o.article ? [{ '@type': 'ListItem', position: 3, name: o.title, item: url }] : []) }
   ] };
-  return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escH(o.title)} | Sudoku Duel</title><meta name="description" content="${escH(o.desc)}"><link rel="canonical" href="${escH(url)}">
-<meta property="og:type" content="${o.article ? 'article' : 'website'}"><meta property="og:site_name" content="Sudoku Duel"><meta property="og:locale" content="pl_PL"><meta property="og:title" content="${escH(o.title)}"><meta property="og:description" content="${escH(o.desc)}"><meta property="og:url" content="${escH(url)}"><meta property="og:image" content="${escH(base)}/icon-512.png">
+  return `<!doctype html><html lang="${P.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escH(o.title)} | Sudoku Duel</title><meta name="description" content="${escH(o.desc)}"><link rel="canonical" href="${escH(url)}">${alts}
+<meta property="og:type" content="${o.article ? 'article' : 'website'}"><meta property="og:site_name" content="Sudoku Duel"><meta property="og:locale" content="${P.loc}"><meta property="og:title" content="${escH(o.title)}"><meta property="og:description" content="${escH(o.desc)}"><meta property="og:url" content="${escH(url)}"><meta property="og:image" content="${escH(base)}/icon-512.png">
 <meta name="twitter:card" content="summary"><meta name="theme-color" content="#161512"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script><style>${LESSON_CSS}</style></head><body><main>
-<nav class="top"><a href="/">🧩 Sudoku Duel</a><a href="/lekcje">Lekcje</a><a href="/regulamin.html">Regulamin</a></nav>
+<nav class="top"><a href="${P.home}">🧩 Sudoku Duel</a><a href="${P.list}">${P.listName}</a><a href="${P.terms[0]}">${P.terms[1]}</a></nav>
 ${o.html}
-<p class="muted" style="margin-top:36px">Sudoku Duel to darmowe pojedynki sudoku online. <a href="/">Zagraj teraz</a> · <a href="/prywatnosc.html">Prywatność</a></p></main></body></html>`;
+<p class="muted" style="margin-top:36px">${P.foot} <a href="${P.home}">${P.play}</a> · <a href="${P.priv[0]}">${P.priv[1]}</a></p></main></body></html>`;
 }
 const lessonLinks = cur => '<h2>Zobacz także</h2>' + LESSONS.filter(l => l.slug !== cur).map(l => `<div class="card"><a href="/lekcje/${l.slug}">${escH(l.title)}</a><div class="muted">${escH(l.short)}</div></div>`).join('');
 app.get('/lekcje', (req, res) => {
   const html = '<h1>Lekcje sudoku: od zasad do zaawansowanych technik</h1><p>Krótkie, praktyczne lekcje, dzięki którym rozwiązujesz sudoku szybciej i wygrywasz pojedynki. Wszystkie przykłady pochodzą z prawdziwej planszy.</p><a class="cta" href="/">▶ Zagraj w Sudoku Duel</a>'
     + LESSONS.map((l, i) => `<div class="card"><a href="/lekcje/${l.slug}">${i + 1}. ${escH(l.title)}</a><div class="muted">${escH(l.short)}</div></div>`).join('');
-  res.set('Cache-Control', 'public, max-age=3600').type('html').send(lessonPage(req, { path: '/lekcje', title: 'Lekcje sudoku dla początkujących i zaawansowanych', desc: 'Naucz się sudoku krok po kroku: zasady, jedyna możliwość, ukryta pojedyncza, pary, X-Wing i strategia pojedynków na czas.', html }));
+  res.set('Cache-Control', 'public, max-age=3600').type('html').send(lessonPage(req, { alts: { pl: '/lekcje', en: '/en/lessons' }, path: '/lekcje', title: 'Lekcje sudoku dla początkujących i zaawansowanych', desc: 'Naucz się sudoku krok po kroku: zasady, jedyna możliwość, ukryta pojedyncza, pary, X-Wing i strategia pojedynków na czas.', html }));
 });
 app.get('/lekcje/:slug', (req, res) => {
   const l = LESSONS.find(x => x.slug === req.params.slug);
   if (!l) return res.status(404).type('html').send(lessonPage(req, { path: '/lekcje', title: 'Nie ma takiej lekcji', desc: 'Ta lekcja nie istnieje. Zobacz listę lekcji sudoku.', html: '<h1>Nie ma takiej lekcji</h1><p><a href="/lekcje">Zobacz wszystkie lekcje</a></p>' }));
   const html = `<p class="muted"><a href="/lekcje">Lekcje</a> › ${escH(l.title)}</p><article><h1>${escH(l.title)}</h1>${l.body()}</article><a class="cta" href="/">▶ Sprawdź to w grze</a>${lessonLinks(l.slug)}`;
-  res.set('Cache-Control', 'public, max-age=3600').type('html').send(lessonPage(req, { path: '/lekcje/' + l.slug, title: l.title, desc: l.desc, article: true, html }));
+  res.set('Cache-Control', 'public, max-age=3600').type('html').send(lessonPage(req, { alts: { pl: '/lekcje/' + l.slug, en: '/en/lessons/' + (LESSONS_EN.find(e => e.pl === l.slug) || {}).slug }, path: '/lekcje/' + l.slug, title: l.title, desc: l.desc, article: true, html }));
+});
+const lessonLinksEn = cur => '<h2>See also</h2>' + LESSONS_EN.filter(l => l.slug !== cur).map(l => `<div class="card"><a href="/en/lessons/${l.slug}">${escH(l.title)}</a><div class="muted">${escH(l.short)}</div></div>`).join('');
+app.get('/en/lessons', (req, res) => {
+  const html = '<h1>Sudoku lessons: from the rules to advanced techniques</h1><p>Short, practical lessons that help you solve sudoku faster and win duels. Every example comes from a real board.</p><a class="cta" href="/en/">▶ Play Sudoku Duel</a>'
+    + LESSONS_EN.map((l, i) => `<div class="card"><a href="/en/lessons/${l.slug}">${i + 1}. ${escH(l.title)}</a><div class="muted">${escH(l.short)}</div></div>`).join('');
+  res.set('Cache-Control', 'public, max-age=3600').type('html').send(lessonPage(req, { lang: 'en', alts: { pl: '/lekcje', en: '/en/lessons' }, path: '/en/lessons', title: 'Sudoku lessons for beginners and advanced players', desc: 'Learn sudoku step by step: the rules, naked and hidden singles, pairs, X-Wing and a strategy for timed duels.', html }));
+});
+app.get('/en/lessons/:slug', (req, res) => {
+  const l = LESSONS_EN.find(x => x.slug === req.params.slug);
+  if (!l) return res.status(404).type('html').send(lessonPage(req, { lang: 'en', path: '/en/lessons', title: 'Lesson not found', desc: 'This lesson does not exist. See the list of sudoku lessons.', html: '<h1>Lesson not found</h1><p><a href="/en/lessons">See all lessons</a></p>' }));
+  const html = `<p class="muted"><a href="/en/lessons">Lessons</a> › ${escH(l.title)}</p><article><h1>${escH(l.title)}</h1>${l.body()}</article><a class="cta" href="/en/">▶ Try it in the game</a>${lessonLinksEn(l.slug)}`;
+  res.set('Cache-Control', 'public, max-age=3600').type('html').send(lessonPage(req, { lang: 'en', alts: { pl: '/lekcje/' + l.pl, en: '/en/lessons/' + l.slug }, path: '/en/lessons/' + l.slug, title: l.title, desc: l.desc, article: true, html }));
 });
 app.get('/sitemap.xml', (req, res) => {
-  const b = baseUrl(req), urls = [['/', 1.0], ['/lekcje', 0.9]].concat(LESSONS.map(l => ['/lekcje/' + l.slug, 0.8]), [['/regulamin.html', 0.2], ['/prywatnosc.html', 0.2]]);
+  const b = baseUrl(req), urls = [['/', 1.0], ['/en/', 0.9], ['/lekcje', 0.9], ['/en/lessons', 0.8]].concat(LESSONS.map(l => ['/lekcje/' + l.slug, 0.8]), LESSONS_EN.map(l => ['/en/lessons/' + l.slug, 0.7]), [['/regulamin.html', 0.2], ['/prywatnosc.html', 0.2], ['/terms.html', 0.2], ['/privacy.html', 0.2]]);
   res.set('Cache-Control', 'public, max-age=3600').type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(([p, pr]) => `<url><loc>${b}${p}</loc><lastmod>${SITE_DATE}</lastmod><priority>${pr}</priority></url>`).join('\n') + '\n</urlset>\n');
 });
 app.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin.html\nDisallow: /owner.html\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n'));
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+app.get(['/en', '/en/'], (req, res) => {
+  const base = baseUrl(req), t = 'Sudoku Duel – online sudoku duels, race your opponent', d = 'Free online sudoku duels: solve the same board as your opponent, win ranked matches, climb the Elo ladder and learn new techniques.';
+  const html = INDEX_HTML.replace('<html lang="pl">', '<html lang="en">').replace(/<title>[^<]*<\/title>/, '<title>' + t + '</title>')
+    .replace(/(<meta name="description" content=")[^"]*(")/, '$1' + d + '$2').replace(/(<meta property="og:title" content=")[^"]*(")/, '$1' + t + '$2')
+    .replace(/(<meta property="og:description" content=")[^"]*(")/, '$1' + d + '$2').replace('<link rel="alternate" hreflang="en" href="/en">', '<link rel="alternate" hreflang="en" href="' + base + '/en/">');
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+});
 app.get(['/tryb/:mode', '/zagadka', '/znajomi', '/zasady', '/zglos', '/zmiany', '/kluby', '/wspieram'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 // ---------- pomysły i błędy (z opcjonalnym zrzutem ekranu lub krótkim wideo) ----------
@@ -550,6 +576,7 @@ setInterval(() => {                                            // sprzątanie: 4
 
 // ================= PANEL WŁAŚCICIELA, ZMIANY, TEKSTY =================
 const DEFAULT_CHANGELOG = [
+  { v: '18.0', date: '2026-12-11', title: 'Wersja angielska', items: ['Cała gra, regulamin i lekcje są teraz także po angielsku (🌐 Język w ustawieniach; język wybiera się też automatycznie).', 'Angielskie lekcje sudoku: /en/lessons.'] },
   { v: '17.0', date: '2026-12-11', title: 'Lekcje i analiza meczu', items: ['Nowa zakładka 📚 Lekcje: 8 krótkich lekcji sudoku z przykładami.', 'W historii meczów jest 📊 Analiza: tempo, najwolniejsze ruchy i wskazówki, co poprawić.'] },
   { v: '16.0', date: '2026-12-11', title: 'Ramki, motywy i powiadomienia', items: ['Odblokowywane ramki awatara i nowe motywy planszy (Królewska, Galaktyka, Sakura).', 'Powiadomienia push o zaproszeniach i wojnach klubów (włączysz w profilu).'] },
   { v: '15.0', date: '2026-12-10', title: 'Mecze na żywo i wojny klubów', items: ['Nowy ekran „👁 Na żywo”: oglądaj trwające mecze (widać postęp, bez cyfr).', 'Wojny klubów: wyzwij inny klub na 24–72 h i zbierajcie punkty za mecze.'] },

@@ -1,7 +1,7 @@
 // Service worker: najpierw sieć (zawsze świeża wersja gry), a bez internetu zapisana kopia strony.
 // Nie dotyka /api/, panelu admina ani WebSocketów.
-const CACHE = 'sudoku-duel-v17';
-const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'sudoku-duel-v18';
+const SHELL = ['/', '/i18n.js', '/i18n-en.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
